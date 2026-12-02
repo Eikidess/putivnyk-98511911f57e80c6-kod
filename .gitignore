@@ -1,0 +1,4 @@
+.vscode/*
+!.vscode/extensions.json
+Thumbs.db
+.DS_Store

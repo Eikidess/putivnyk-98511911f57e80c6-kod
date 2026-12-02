@@ -1,0 +1,538 @@
+/* Вкладки «Питання», «Довідник» та «Сайт» (прев'ю з інспектором). */
+(function () {
+    "use strict";
+
+    const G = window.GUIDE;
+    const $ = (s, r = document) => r.querySelector(s);
+    const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+    /* ===================== Питання ===================== */
+
+    const qaState = { cat: "all", text: "" };
+
+    function jumpButtons(list) {
+        if (!list || !list.length) return "";
+        return `<div class="where">${list.map((c, i) => `<button class="jump" data-jump='${esc(JSON.stringify({ f: c.file, a: c.at || "" }))}'>${esc(c.label || c.file)} ↗</button>`).join("")}</div>`;
+    }
+
+    function renderQA() {
+        const root = $("#viewQA .page");
+        const cats = G.qa;
+
+        const chips = [`<button class="chip${qaState.cat === "all" ? " active" : ""}" data-cat="all">Усі</button>`]
+            .concat(cats.map((c) => `<button class="chip${qaState.cat === c.id ? " active" : ""}" data-cat="${c.id}">${c.icon} ${esc(c.title)}</button>`)).join("");
+
+        const q = qaState.text.trim().toLowerCase();
+        let total = 0;
+        const body = cats.filter((c) => qaState.cat === "all" || qaState.cat === c.id).map((c) => {
+            const items = c.items.filter((it) => !q || (it.q + " " + it.short + " " + (it.body || "")).toLowerCase().includes(q));
+            total += items.length;
+            if (!items.length) return "";
+            return `<div class="cat-title">${c.icon} ${esc(c.title)}</div>` + items.map((it) => `
+                <details class="qa"${document.body.classList.contains("printing") ? " open" : ""}>
+                    <summary>${it.q}</summary>
+                    <div class="qa-body">
+                        <div class="short"><b>Коротко (на 20 секунд):</b> ${it.short}</div>
+                        ${it.story ? `<div class="story">
+                            <div class="s-problem"><b>Проблема</b>${it.story.problem}</div>
+                            <div class="s-cause"><b>Причина</b>${it.story.cause}</div>
+                            <div class="s-fix"><b>Рішення</b>${it.story.fix}</div></div>` : ""}
+                        ${it.body || ""}
+                        ${jumpButtons(it.code)}
+                    </div>
+                </details>`).join("");
+        }).join("");
+
+        root.innerHTML = `
+            <h2 class="page-title">Питання комісії</h2>
+            <p class="lead">Усе, про що можуть запитати, окрім самого коду: від теми й даних до складнощів та вибору технологій. У кожної відповіді є коротка версія й кнопки, що відкривають потрібне місце в коді.</p>
+            <input id="qaSearch" class="search" placeholder="Пошук по запитаннях: наприклад, «затемнення», «дані», «чому»…" value="${esc(qaState.text)}">
+            <div class="chips">${chips}</div>
+            ${body || `<p class="lead">Нічого не знайдено.</p>`}
+            <p class="lead" style="margin-top:20px">Показано запитань: ${total}</p>`;
+
+        const s = $("#qaSearch");
+        s.addEventListener("input", (e) => {
+            qaState.text = e.target.value;
+            const pos = e.target.selectionStart;
+            renderQA();
+            const ns = $("#qaSearch");
+            ns.focus();
+            ns.setSelectionRange(pos, pos);
+        });
+    }
+
+    /* ===================== Довідник ===================== */
+
+    function renderRef() {
+        const root = $("#viewRef .page");
+        root.innerHTML = `<h2 class="page-title">Довідник</h2>
+            <p class="lead">Що де лежить, чим відрізняються файли й панелі VS Code та як усе пов'язано між собою.</p>` +
+            G.ref.map((s) => `<section class="ref-section" id="ref-${s.id}"><h3>${s.icon} ${esc(s.title)}</h3>${s.html}</section>`).join("");
+
+        // підписи стовпців для вузьких екранів (таблиця перетворюється на картки)
+        root.querySelectorAll("table.ref").forEach((table) => {
+            const heads = Array.from(table.querySelectorAll("th")).map((th) => th.textContent);
+            table.querySelectorAll("tbody tr").forEach((tr) => {
+                Array.from(tr.children).forEach((td, i) => td.setAttribute("data-label", heads[i] || ""));
+            });
+        });
+    }
+
+    /* ===================== Сайт + інспектор ===================== */
+
+    const PAGES = [
+        { file: "index.html", label: "Пошук" },
+        { file: "map.html", label: "Карта" },
+        { file: "history.html", label: "Історія" },
+        { file: "compare.html", label: "Порівняння" }
+    ];
+
+    const site = { page: "index.html", search: "", inspect: false, badges: true, loaded: false };
+
+    function escAttr(s) {
+        return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+    }
+
+    function svgDoc() {
+        const svg = G.res["images/ukraine.svg"].replace(/<\?xml[^>]*\?>/, "").replace(/<!--[\s\S]*?-->/g, "");
+        return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;overflow:hidden;background:transparent}svg{display:block}</style></head><body>${svg}</body></html>`;
+    }
+
+    function cssFor(path) {
+        let t = G.files[path];
+        t = t.replace(/url\("\.\.\/images\/background\.webp"\)/g, () => `url("${new URL("images/background.webp", document.baseURI).href}")`);
+        t = t.replace(/\.suffix-map object/g, ".suffix-map iframe");
+        return t;
+    }
+
+    function jsFor(path) {
+        let t = G.res[path] || G.files[path];
+        if (path === "js/layout.js") t = t.replace('window.location.pathname.split("/").pop() || "index.html"', '(window.__page || "index.html")');
+        if (path === "js/map.js") t = t.replace("new URLSearchParams(window.location.search)", 'new URLSearchParams(window.__search || "")');
+        if (path === "js/search.js") t = t.replace('window.location.href = "map.html?q=" + encodeURIComponent(surname);', 'window.__go("map.html?q=" + encodeURIComponent(surname));');
+        return t.replace(/<\/script/gi, "<\\/script");
+    }
+
+    /* Скрипт, який додається всередину прев'ю: ловить кліки та описує елемент. */
+    function shimMain() {
+        window.__go = function (url) { parent.postMessage({ type: "nav", url: url }, "*"); };
+
+        function describe(el) {
+            var rules = [];
+            function visit(list, src) {
+                for (var i = 0; i < list.length; i++) {
+                    var r = list[i];
+                    if (r.cssRules && !r.selectorText) { visit(r.cssRules, src); continue; }
+                    if (!r.selectorText) continue;
+                    var ok = false;
+                    try { ok = el.matches(r.selectorText); } catch (e) { ok = false; }
+                    if (!ok) {
+                        var stripped = r.selectorText.replace(/:(hover|focus|focus-visible|active|disabled|empty)|::[\w-]+/g, "").trim();
+                        if (stripped && stripped !== r.selectorText) { try { ok = el.matches(stripped); } catch (e2) { ok = false; } }
+                    }
+                    if (ok) rules.push({ src: src, sel: r.selectorText });
+                }
+            }
+            for (var s = 0; s < document.styleSheets.length; s++) {
+                var sheet = document.styleSheets[s];
+                var src = sheet.ownerNode && sheet.ownerNode.getAttribute("data-src");
+                if (!src) continue;
+                try { visit(sheet.cssRules, src); } catch (e3) { /* ігноруємо */ }
+            }
+
+            var ui = [];
+            (window.__uiSels || []).forEach(function (sel, i) {
+                var hit = null;
+                try { hit = el.closest(sel); } catch (e4) { hit = null; }
+                if (hit) {
+                    var d = 0, n = el;
+                    while (n && n !== hit) { n = n.parentElement; d++; }
+                    ui.push({ i: i, d: d });
+                }
+            });
+            ui.sort(function (a, b) { return a.d - b.d; });
+
+            var path = [], node = el, k = 0;
+            while (node && node.tagName && k < 4) {
+                path.unshift(node.tagName.toLowerCase() + (node.id ? "#" + node.id : "") + (node.classList && node.classList[0] ? "." + node.classList[0] : ""));
+                node = node.parentElement;
+                k++;
+            }
+
+            return {
+                tag: el.tagName.toLowerCase(),
+                id: el.id || "",
+                cls: (el.getAttribute("class") || "").replace(/\s+/g, " ").trim(),
+                text: (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60),
+                outer: (el.cloneNode(false).outerHTML || "").slice(0, 220),
+                path: path.join(" › "),
+                rules: rules,
+                ui: ui.slice(0, 5)
+            };
+        }
+
+        document.addEventListener("click", function (e) {
+            if (window.__inspect) {
+                e.preventDefault();
+                e.stopPropagation();
+                parent.postMessage({ type: "inspect", info: describe(e.target) }, "*");
+                return;
+            }
+            var a = e.target.closest && e.target.closest("a[href]");
+            if (a) {
+                var href = a.getAttribute("href");
+                if (/^(index|map|history|compare)\.html/.test(href)) {
+                    e.preventDefault();
+                    parent.postMessage({ type: "nav", url: href }, "*");
+                }
+            }
+        }, true);
+
+        window.addEventListener("message", function (e) {
+            if (e.data && e.data.type === "mode") window.__inspect = e.data.on;
+            if (e.data && e.data.type === "badges") { window.__badges = e.data.on; lastSig = ""; layoutBadges(); }
+        });
+
+        /* ---- кнопки «код» біля елементів сторінки ---- */
+        var layer = null, lastSig = "", rebuildTimer = null;
+        var UNIT = { H1: 1, H2: 1, H3: 1, H4: 1, P: 1, A: 1, BUTTON: 1, INPUT: 1, LABEL: 1, OBJECT: 1, IFRAME: 1, LI: 1, SUMMARY: 1 };
+        var BOX = { FORM: 1, NAV: 1, HEADER: 1, MAIN: 1, SECTION: 1, ARTICLE: 1, ASIDE: 1 };
+        var TEXTY = { DIV: 1, SPAN: 1, B: 1, STRONG: 1, SMALL: 1, I: 1 };
+
+        function ownText(el) {
+            var t = "";
+            for (var n = el.firstChild; n; n = n.nextSibling) if (n.nodeType === 3) t += n.nodeValue;
+            return t.replace(/\s+/g, "").length;
+        }
+
+        function isUnit(el) {
+            var tag = el.tagName;
+            if (!tag || el.namespaceURI === "http://www.w3.org/2000/svg") return "";
+            if (el.closest("#__cb_layer")) return "";
+            if (UNIT[tag]) return "leaf";
+            if (TEXTY[tag] && ownText(el) >= 2) return "leaf";
+            if (BOX[tag]) return "box";
+            if (tag === "DIV" && el.id) return "box";
+            return "";
+        }
+
+        function collect() {
+            var all = document.body.querySelectorAll("*");
+            var res = [];
+            var groups = {};
+            var accepted = [];
+            for (var i = 0; i < all.length; i++) {
+                var el = all[i];
+                var kind = isUnit(el);
+                if (!kind) continue;
+                var r = el.getBoundingClientRect();
+                if (r.width < 10 || r.height < 10) continue;
+                var cs = getComputedStyle(el);
+                if (cs.visibility === "hidden" || cs.display === "none") continue;
+                var par = el.parentElement;
+                if (par && accepted.indexOf(par) !== -1) {
+                    var pr = par.getBoundingClientRect();
+                    if (Math.abs(r.top - pr.top) < 5 && Math.abs(r.right - pr.right) < 5) continue;
+                }
+                var key = par ? (par.tagName + "|" + (par.id || par.className) + "|" + el.tagName + "|" + el.className) : "";
+                groups[key] = (groups[key] || 0) + 1;
+                if (groups[key] > 1 && /(chip|tile|pill|seg|tick|name-tag|change-card|modern-card|match|bar-line|kpi|flip-card|legend-item|finder-card|suggestions)/.test(el.className + " " + (par ? par.id : "")) ) continue;
+                if (groups[key] > 3 && el.tagName === "LI") continue;
+                accepted.push(el);
+                res.push({ el: el, r: r, kind: kind, group: groups[key] === 1 && /(chip|tile|pill|seg|tick|name-tag|change-card|modern-card|match|bar-line|kpi|flip-card|legend-item|finder-card)/.test(el.className) });
+            }
+            return res;
+        }
+
+        function layoutBadges() {
+            if (!window.__badges) { if (layer) layer.innerHTML = ""; lastSig = ""; return; }
+            if (!layer || !layer.isConnected) {
+                layer = document.createElement("div");
+                layer.id = "__cb_layer";
+                layer.setAttribute("style", "position:absolute;left:0;top:0;width:0;height:0;z-index:2147483000;pointer-events:none");
+                document.body.appendChild(layer);
+            }
+            var sx = window.pageXOffset, sy = window.pageYOffset;
+            var items = collect();
+            var placed = [];
+            var specs = [];
+            for (var i = 0; i < items.length; i++) {
+                var r = items[i].r;
+                var isBox = items[i].kind === "box";
+                var w = isBox ? 58 : 50, h = 20;
+                var x = isBox ? Math.max(2, r.left + sx + 6) : Math.max(2, r.right + sx - w - 6);
+                var y = r.top + sy - 8;
+                var tries = 0;
+                while (tries < 6) {
+                    var hit = false;
+                    for (var k = 0; k < placed.length; k++) {
+                        var q = placed[k];
+                        if (x < q.x + q.w + 2 && x + w + 2 > q.x && y < q.y + q.h + 2 && y + h + 2 > q.y) { hit = true; break; }
+                    }
+                    if (!hit) break;
+                    y += h + 3;
+                    tries++;
+                }
+                placed.push({ x: x, y: y, w: w, h: h });
+                specs.push({ el: items[i].el, x: Math.round(x), y: Math.round(y), group: items[i].group, box: isBox });
+            }
+            var sig = specs.map(function (b) { return b.x + "," + b.y; }).join(";");
+            if (sig === lastSig) return;
+            lastSig = sig;
+            layer.innerHTML = "";
+            specs.forEach(function (b) {
+                var btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "__cb";
+                btn.textContent = b.box ? "</> блок" : "</> код";
+                btn.title = "Показати код цього елемента" + (b.group ? " (і подібних)" : "");
+                btn.setAttribute("style", "position:absolute;pointer-events:auto;left:" + b.x + "px;top:" + b.y + "px;width:" + (b.box ? 58 : 50) + "px;height:20px;padding:0;margin:0;border:0;border-radius:10px;background:" + (b.box ? "#7c3aed" : "#2563eb") + ";color:#fff;font:700 10.5px/20px system-ui,sans-serif;letter-spacing:0;cursor:pointer;opacity:.88;box-shadow:0 1px 4px rgba(0,0,0,.35);text-align:center;white-space:nowrap");
+                btn.addEventListener("mouseenter", function () { b.el.__o = b.el.style.outline; b.el.style.outline = "2px solid #2563eb"; btn.style.opacity = "1"; });
+                btn.addEventListener("mouseleave", function () { b.el.style.outline = b.el.__o || ""; btn.style.opacity = ".88"; });
+                btn.addEventListener("click", function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    b.el.style.outline = b.el.__o || "";
+                    parent.postMessage({ type: "showcode", info: describe(b.el) }, "*");
+                }, true);
+                layer.appendChild(btn);
+            });
+        }
+
+        function scheduleLayout() {
+            clearTimeout(rebuildTimer);
+            rebuildTimer = setTimeout(layoutBadges, 120);
+        }
+        window.addEventListener("resize", scheduleLayout);
+        window.addEventListener("load", scheduleLayout);
+        document.addEventListener("transitionend", scheduleLayout, true);
+        document.addEventListener("animationend", scheduleLayout, true);
+        new MutationObserver(function (muts) {
+            for (var i = 0; i < muts.length; i++) if (!muts[i].target.closest || !muts[i].target.closest("#__cb_layer")) { scheduleLayout(); return; }
+        }).observe(document.documentElement, { childList: true, subtree: true });
+        setInterval(layoutBadges, 900);
+        setTimeout(layoutBadges, 300);
+
+
+        function hook(frame) {
+            try {
+                var d = frame.contentDocument;
+                if (!d || d.__hooked) return;
+                d.__hooked = true;
+                d.addEventListener("click", function (e) {
+                    if (!window.__inspect) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    var t = e.target;
+                    parent.postMessage({ type: "inspect", info: { tag: (t.tagName || "path").toLowerCase(), id: t.id || "", cls: "", text: "", outer: (t.cloneNode(false).outerHTML || "").slice(0, 220), path: "svg › path#" + (t.id || ""), rules: [], ui: [], map: frame.id } }, "*");
+                }, true);
+            } catch (err) { /* ігноруємо */ }
+        }
+        setInterval(function () { document.querySelectorAll("iframe").forEach(hook); }, 400);
+    }
+
+    function buildPage() {
+        let html = G.files[site.page];
+        html = html.replace(/<link rel="stylesheet" href="([^"]+)">/g, (m, href) => `<style data-src="${href}">${cssFor(href)}</style>`);
+        html = html.replace(/<script src="([^"]+)"><\/script>/g, (m, src) => `<script data-src="${src}">${jsFor(src)}<\/script>`);
+        html = html.replace(/<object id="(ukraineMap|suffixMap)"[^>]*><\/object>/g, (m, id) => `<iframe id="${id}" title="Карта України" frameborder="0" srcdoc="${escAttr(svgDoc())}"></iframe>`);
+        const sels = G.uimap.map((u) => u.sel);
+        const shim = `<script>window.__page=${JSON.stringify(site.page)};window.__search=${JSON.stringify(site.search)};window.__inspect=${site.inspect};window.__badges=${site.badges};window.__uiSels=${JSON.stringify(sels)};(${shimMain.toString()})();<\/script>`;
+        return html.replace("<head>", () => "<head>" + shim);
+    }
+
+    function loadSite() {
+        $("#siteFrame").srcdoc = buildPage();
+        document.querySelectorAll("#sitePages .chip").forEach((b) => b.classList.toggle("active", b.dataset.page === site.page));
+    }
+
+    function setInspect(on) {
+        site.inspect = on;
+        const btn = $("#inspectBtn");
+        btn.classList.toggle("on", on);
+        btn.textContent = on ? "🔍 Інспектор увімкнено" : "🔍 Увімкнути інспектор";
+        $("#siteHint").textContent = on
+            ? "Клацніть по будь-якому місцю сайту: покажу, який HTML, CSS і JavaScript за це відповідають."
+            : "Сайт працює як звичайно. Біля кожного елемента — синя кнопка «</> код»: натисніть її, і путівник перенесе вас до коду цього елемента.";
+        const w = $("#siteFrame").contentWindow;
+        if (w) w.postMessage({ type: "mode", on }, "*");
+    }
+
+    /* ---------- пошук коду для елемента ---------- */
+
+    const cssIndexCache = {};
+
+    function cssIndex(path) {
+        if (cssIndexCache[path]) return cssIndexCache[path];
+        const text = G.files[path].replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
+        const idx = {};
+        let buf = "";
+        let bufLine = -1;
+        let line = 0;
+        let inRule = false;
+        for (const ch of text) {
+            if (ch === "\n") { line++; if (!inRule && buf) buf += " "; continue; }
+            if (!inRule) {
+                if (ch === "{") {
+                    const s = buf.trim();
+                    if (!s.startsWith("@")) { idx[s.replace(/\s+/g, "")] = bufLine; inRule = true; }
+                    buf = ""; bufLine = -1;
+                } else if (ch === "}" || ch === ";") { buf = ""; bufLine = -1; }
+                else { if (buf === "" && /\S/.test(ch)) bufLine = line; buf += ch; }
+            } else if (ch === "}") inRule = false;
+        }
+        cssIndexCache[path] = idx;
+        return idx;
+    }
+
+    function findHtml(info) {
+        const scripts = [...G.files[site.page].matchAll(/<script src="(js\/[^"]+)"/g)].map((m) => m[1]);
+        const files = [site.page].concat(scripts);
+        const classes = info.cls ? info.cls.split(" ").sort((a, b) => b.length - a.length) : [];
+        for (const f of files) {
+            const lines = G.files[f].split("\n");
+            if (info.id) {
+                const i = lines.findIndex((l) => l.includes(`id="${info.id}"`));
+                if (i >= 0) return { file: f, line: i, how: `id="${info.id}"` };
+            }
+            for (const c of classes) {
+                const re = new RegExp(`class="[^"]*\\b${c.replace(/[-]/g, "\\-")}\\b`);
+                const i = lines.findIndex((l) => re.test(l));
+                if (i >= 0) return { file: f, line: i, how: `class="… ${c} …"` };
+            }
+        }
+        if (!info.id && !classes.length) {
+            const lines = G.files[site.page].split("\n");
+            const i = lines.findIndex((l) => l.includes("<" + info.tag));
+            if (i >= 0) return { file: site.page, line: i, how: `тег <${info.tag}>` };
+        }
+        return null;
+    }
+
+    function inspectPanel(info, jump) {
+        const html = findHtml(info);
+        const uis = (info.ui || []).map((u) => G.uimap[u.i]).filter(Boolean);
+        if (info.map) uis.unshift(G.uimap.find((u) => u.sel === "#" + info.map) || G.uimap[0]);
+
+        let body = "";
+
+        if (uis.length) {
+            const u = uis[0];
+            body += `<div class="ex-sec"><h4>Що це за елемент</h4><p><b>${esc(u.title)}</b></p><p>${u.what}</p>${u.why ? `<div class="why"><span class="lbl">Чому так</span><br>${u.why}</div>` : ""}</div>`;
+        } else {
+            body += `<div class="ex-sec"><h4>Що це за елемент</h4><p>Звичайний елемент сторінки. Нижче — де він створений і як оформлений.</p></div>`;
+        }
+
+        const btns = [];
+        const addBtn = (label, fn) => { btns.push({ label, fn }); return btns.length - 1; };
+
+        let htmlBlock = "";
+        if (html) {
+            const k = addBtn(`${html.file} · рядок ${html.line + 1}`, () => window.GuideUI.openCode(html.file, null, { line: html.line }));
+            htmlBlock = `<div class="ex-sec"><h4>HTML: де створено</h4><p>Знайдено за <code>${esc(html.how)}</code>.</p><div class="ex-btns"><button class="jump" data-ex-btn="${k}">${esc(html.file)} · рядок ${html.line + 1} ↗</button></div></div>`;
+        } else if (info.map) {
+            htmlBlock = `<div class="ex-sec"><h4>HTML: де створено</h4><p>Області карти — це елементи <code>&lt;path id="UA-…"&gt;</code> усередині файлу images/ukraine.svg (SVG-малюнок).</p></div>`;
+        }
+
+        const seen = {};
+        const cssItems = [];
+        (info.rules || []).forEach((r) => {
+            if (!G.files[r.src]) return;
+            const idx = cssIndex(r.src)[r.sel.replace(/\s+/g, "")];
+            const key = r.src + "|" + r.sel;
+            if (idx === undefined || seen[key]) return;
+            seen[key] = true;
+            cssItems.push({ src: r.src, sel: r.sel, line: idx });
+        });
+        cssItems.sort((a, b) => (/[.#]/.test(b.sel) ? 1 : 0) - (/[.#]/.test(a.sel) ? 1 : 0));
+        let cssBlock = "";
+        if (cssItems.length) {
+            const shown = cssItems.slice(0, 8);
+            cssBlock = `<div class="ex-sec"><h4>CSS: що його оформлює (${cssItems.length})</h4><div class="ex-btns">${shown.map((c) => {
+                const k = addBtn(`${c.src} · ${c.sel}`, () => window.GuideUI.openCode(c.src, null, { line: c.line }));
+                return `<button class="jump" data-ex-btn="${k}">${esc(c.src.split("/").pop())} · ${esc(c.sel.length > 38 ? c.sel.slice(0, 36) + "…" : c.sel)} ↗</button>`;
+            }).join("")}</div>${cssItems.length > shown.length ? `<p style="color:var(--muted);font-size:13px">…ще ${cssItems.length - shown.length} правил(а), що збігаються з елементом.</p>` : ""}</div>`;
+        }
+
+        const targets = [];
+        uis.forEach((u) => (u.targets || []).forEach((t) => { if (!targets.some((x) => x.file === t.file && x.at === t.at)) targets.push(t); }));
+        let jsBlock = "";
+        if (targets.length) {
+            jsBlock = `<div class="ex-sec"><h4>JavaScript: що з ним відбувається</h4><div class="ex-btns">${targets.map((t) => {
+                const k = addBtn(`${t.file} · ${t.label}`, () => window.GuideUI.openCode(t.file, t.at));
+                return `<button class="jump" data-ex-btn="${k}">${esc(t.file.split("/").pop())} · ${esc(t.label)} ↗</button>`;
+            }).join("")}</div></div>`;
+        }
+
+        const backK = addBtn("← До сайту", () => window.GuideApp.showTab("site"));
+        body += htmlBlock + cssBlock + jsBlock;
+        body += `<div class="ex-sec"><h4>Елемент у DOM</h4><p class="mono" style="font-size:12.5px;word-break:break-all">${esc(info.path)}</p><p class="mono" style="font-size:12.5px;word-break:break-all;color:var(--muted)">${esc(info.outer)}</p></div>`;
+
+        body += `<div class="ex-sec"><div class="ex-btns"><button class="jump" data-ex-btn="${backK}">← Повернутись до сайту</button></div></div>`;
+        const title = info.tag === "path" && info.map ? "Область карти" : `<${info.tag}>`;
+        if (jump && html) {
+            window.GuideUI.openCode(html.file, null, { line: html.line });
+            setTimeout(() => window.GuideUI.panel(title, "Показати код · " + html.file + " · рядок " + (html.line + 1), body, btns), 150);
+        } else if (jump && !html && info.map) {
+            window.GuideUI.openCode("images/ukraine.svg", "<path");
+            setTimeout(() => window.GuideUI.panel(title, "Показати код · images/ukraine.svg", body, btns), 150);
+        } else window.GuideUI.panel(title, "Інспектор сайту", body, btns);
+    }
+
+    function init() {
+        $("#viewSite").innerHTML = `
+            <div class="site-bar">
+                <div class="chips" id="sitePages" style="margin:0">${PAGES.map((p) => `<button class="chip" data-page="${p.file}">${p.label}</button>`).join("")}</div>
+                <button class="toggle on" id="badgeBtn">&lt;/&gt; Кнопки «код»: увімкнено</button>
+                <button class="toggle" id="inspectBtn"></button>
+                <div class="hint" id="siteHint"></div>
+            </div>
+            <iframe id="siteFrame" title="Прев'ю сайту"></iframe>`;
+
+        $("#sitePages").addEventListener("click", (e) => {
+            const b = e.target.closest("[data-page]");
+            if (!b) return;
+            site.page = b.dataset.page;
+            site.search = "";
+            loadSite();
+        });
+        $("#inspectBtn").addEventListener("click", () => setInspect(!site.inspect));
+        $("#badgeBtn").addEventListener("click", () => {
+            site.badges = !site.badges;
+            const b = $("#badgeBtn");
+            b.classList.toggle("on", site.badges);
+            b.textContent = site.badges ? "</> Кнопки «код»: увімкнено" : "</> Кнопки «код»: вимкнено";
+            const w = $("#siteFrame").contentWindow;
+            if (w) w.postMessage({ type: "badges", on: site.badges }, "*");
+        });
+
+        window.addEventListener("message", (e) => {
+            const d = e.data;
+            if (!d || !d.type) return;
+            if (d.type === "nav") {
+                const m = /^([\w.-]+)(\?[^#]*)?/.exec(d.url);
+                if (m) { site.page = m[1]; site.search = m[2] || ""; loadSite(); }
+            } else if (d.type === "inspect") {
+                inspectPanel(d.info, false);
+            } else if (d.type === "showcode") {
+                inspectPanel(d.info, true);
+            }
+        });
+
+        setInspect(false);
+    }
+
+    function ensureLoaded() {
+        if (!site.loaded) { site.loaded = true; loadSite(); }
+    }
+
+    window.GuidePages = { renderQA, renderRef, init, ensureLoaded };
+
+    document.addEventListener("click", (e) => {
+        const j = e.target.closest("[data-jump]");
+        if (!j) return;
+        const d = JSON.parse(j.dataset.jump);
+        window.GuideUI.openCode(d.f, d.a || null);
+    });
+})();

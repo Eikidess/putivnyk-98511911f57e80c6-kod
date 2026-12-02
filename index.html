@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="uk" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Путівник по коду — Походження українських прізвищ</title>
+<link rel="stylesheet" href="css/guide.css">
+</head>
+<body>
+<div id="boot" style="position:fixed;z-index:99999;left:0;right:0;top:0;padding:14px 16px;background:#7c2d12;color:#fff;font:15px/1.4 system-ui,sans-serif">Путівник завантажується… Якщо цей напис не зникає, скрипти сторінки не виконуються. Відкрийте сайт у звичайному браузері (Chrome, Edge, Safari) за адресою сайту або через Live Server, а не з перегляду файлів чи месенджера.<div id="bootErr" style="margin-top:6px;font-size:12px;opacity:.85"></div></div>
+<noscript><div style="position:fixed;z-index:99999;left:0;right:0;top:0;padding:14px 16px;background:#7c2d12;color:#fff;font:15px/1.4 system-ui,sans-serif">У браузері вимкнено JavaScript, тому путівник не працює. Увімкніть скрипти або відкрийте сайт у Chrome, Edge чи Safari.</div></noscript>
+<script>window.addEventListener("error",function(e){var b=document.getElementById("bootErr");if(b)b.textContent="Помилка: "+e.message});</script>
+<div id="app">
+    <div class="topbar">
+        <div class="brand">Путівник по коду<small>Походження українських прізвищ</small></div>
+        <div class="tabs">
+            <button class="tab" data-tab-name="site">Сайт</button>
+            <button class="tab" data-tab-name="code">Код</button>
+            <span class="tabsep"></span><button class="tab minor" data-tab-name="qa">Питання</button>
+            <button class="tab minor" data-tab-name="ref">Довідник</button>
+        </div>
+        <button class="icon-btn" id="themeBtn" aria-label="Змінити тему путівника">☀</button>
+    </div>
+    <main style="min-height:0;position:relative;overflow:hidden">
+        <section class="view" id="viewQA"><div class="page"></div></section>
+        <section class="view" id="viewSite"></section>
+        <section class="view" id="viewCode"></section>
+        <section class="view" id="viewRef"><div class="page"></div></section>
+    </main>
+</div>
+<div id="explain" role="dialog" aria-label="Пояснення"></div>
+<div id="scrim" class="scrim"></div>
+
+<script src="data/project.js"></script>
+<script src="content/dict-js.js"></script>
+<script src="content/dict-css-html.js"></script>
+<script src="content/dict-extra.js"></script>
+<script src="content/ann-small.js"></script>
+<script src="content/ann-js-core.js"></script>
+<script src="content/ann-js-pages.js"></script>
+<script src="content/ann-history.js"></script>
+<script src="content/ann-compare.js"></script>
+<script src="content/ann-css.js"></script>
+<script src="content/ann-css-story.js"></script>
+<script src="content/ann-html.js"></script>
+<script src="content/ann-folders.js"></script>
+<script src="content/uimap.js"></script>
+<script src="content/qa.js"></script>
+<script src="content/ref.js"></script>
+<script src="js/core.js"></script>
+<script src="js/lines.js"></script>
+<script src="js/ui-code.js"></script>
+<script src="js/ui-pages.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
