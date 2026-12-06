@@ -424,6 +424,14 @@
             body += `<div class="ex-sec"><h4>Що це за елемент</h4><p>Звичайний елемент сторінки. Нижче — де він створений і як оформлений.</p></div>`;
         }
 
+        const dd = uis.length && (G.uimapDeep || {})[uis[0].sel];
+        if (dd) {
+            body += `<div class="ex-sec"><h4>Як це працює — розбір для комісії</h4>${(dd.layers || []).map((l) => `<p><b>${l[0]}</b> ${l[1]}</p>`).join("")}`
+                + (dd.analogy ? `<div class="alt" style="margin-top:8px"><span class="lbl">Аналогія з життя</span><br>${dd.analogy}</div>` : "")
+                + (dd.ask || []).map((x) => `<div class="ask" style="margin-top:8px"><span class="lbl">Можливе запитання комісії</span><br><b>${x[0]}</b><br>${x[1]}</div>`).join("")
+                + `</div>`;
+        }
+
         const btns = [];
         const addBtn = (label, fn) => { btns.push({ label, fn }); return btns.length - 1; };
 
