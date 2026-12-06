@@ -440,6 +440,13 @@
         });
         blocks.forEach((b, idx) => { b.end = idx + 1 < blocks.length ? blocks[idx + 1].start - 1 : textLines.length - 1; });
 
+        // глибокі пояснення блоків (content/deep-*.js)
+        ((G.deep && G.deep[file]) || []).forEach((d) => {
+            const hit = blocks.find((x) => (x.at && x.at.includes(d.at)) || (x.title && x.title.includes(d.at)));
+            if (hit) hit.deep = d;
+            else (G.warnings = G.warnings || []).push(`[${file}] глибокий опис без блока: ${d.at}`);
+        });
+
         // примітки до окремих рядків
         const notes = {};
         let nc = 0;

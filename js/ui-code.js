@@ -8,7 +8,7 @@
     const $ = (s, r = document) => r.querySelector(s);
     const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-    const state = { file: null, open: [], fs: 13.5, picked: null, expanded: {} };
+    const state = { file: null, open: [], fs: 13.5, picked: null, expanded: {}, comments: true };
 
     /* ---------- дерево файлів ---------- */
 
@@ -39,6 +39,11 @@
         return a.localeCompare(b, "en");
     }
 
+    function descOf(key) {
+        const d = (G.fileDesc || {})[key];
+        return d ? `<small class="desc">${esc(d)}</small>` : "";
+    }
+
     function renderTree() {
         const tree = buildTree();
         const rows = [];
@@ -46,12 +51,12 @@
             Object.keys(node.dirs).sort(sortNames).forEach((name) => {
                 const key = prefix + name;
                 const open = state.expanded[key] !== false;
-                rows.push(`<div class="row dir" data-dir="${esc(key)}" style="--d:${depth}"><span class="ico">${open ? "▾" : "▸"}</span><span>${esc(name)}</span></div>`);
+                rows.push(`<div class="row dir" data-dir="${esc(key)}" style="--d:${depth}"><span class="ico">${open ? "▾" : "▸"}</span><span class="rn"><span>${esc(name)}</span>${descOf(key)}</span></div>`);
                 if (open) walk(node.dirs[name], key + "/", depth + 1);
             });
             node.files.sort((a, b) => sortNames(a.name, b.name)).forEach((f) => {
                 const dim = G.nonCode && G.nonCode[f.path] ? " dim" : "";
-                rows.push(`<div class="row file${f.path === state.file ? " active" : ""}${dim}" data-file="${esc(f.path)}" style="--d:${depth}"><span class="ico mono">${iconFor(f.path)}</span><span>${esc(f.name)}</span></div>`);
+                rows.push(`<div class="row file${f.path === state.file ? " active" : ""}${dim}" data-file="${esc(f.path)}" style="--d:${depth}"><span class="ico mono">${iconFor(f.path)}</span><span class="rn"><span>${esc(f.name)}</span>${descOf(f.path)}</span></div>`);
             });
         };
         walk(tree, "", 0);
@@ -98,6 +103,12 @@
         return html || " ";
     }
 
+    function commentHtml(model, li) {
+        if (!state.comments) return "";
+        const c = window.GuideShort.comment(model, li);
+        return c ? `<span class="cm">${esc(window.GuideShort.wrap(model, c))}</span>` : "";
+    }
+
     const LANGS = { js: "JavaScript", html: "HTML", css: "CSS", md: "Markdown", conf: "Налаштування (звичайний текст)", svg: "SVG (різновид XML)", json: "JSON", webp: "Зображення WebP" };
 
     function langName(file) {
@@ -108,6 +119,13 @@
         return LANGS[Core.langOf(file)] || "Текст";
     }
 
+    /* Плашка для службових файлів: що це, чим створено, навіщо; і що комісії це пояснювати не потрібно. */
+    function serviceBanner(file) {
+        const sv = (G.service || {})[file];
+        if (!sv) return "";
+        return `<div class="svc"><b>⚙ Службовий файл — комісії його пояснювати не потрібно.</b> Це базовий код: ${sv.how} Він потрібен, ${sv.why} На роботу самого сайту не впливає.</div>`;
+    }
+
     function renderCode() {
         const model = Core.fileModel(state.file);
         const info = G.ann[state.file] || {};
@@ -115,9 +133,10 @@
         $("#crumb").textContent = state.file;
 
         const fi = $("#fileInfo");
+        const svc = serviceBanner(state.file);
         if (info.what || info.why) {
             fi.style.display = "";
-            fi.innerHTML = `<h3>📄 ${esc(state.file)} <span class="langchip">${esc(langName(state.file))} · ${G.res[state.file] && /\.(js|svg)$/.test(state.file) ? G.res[state.file].split("\n").length : model.textLines.length} рядків</span></h3>
+            fi.innerHTML = `${svc}<h3>📄 ${esc(state.file)} <span class="langchip">${esc(langName(state.file))} · ${G.res[state.file] && /\.(js|svg)$/.test(state.file) ? G.res[state.file].split("\n").length : model.textLines.length} рядків</span></h3>
                 ${info.what ? `<p><b>Що це:</b> ${info.what}</p>` : ""}
                 ${info.why ? `<p><b>Навіщо окремий файл:</b> ${info.why}</p>` : ""}
                 ${info.diff ? `<p><b>Чим відрізняється від сусідніх:</b> ${info.diff}</p>` : ""}
@@ -132,7 +151,7 @@
         const html = model.lines.map((line, li) => {
             const cls = `ln${starts[li] ? " blk-start" : ""}`;
             const empty = !model.textLines[li].trim();
-            return `<div class="${cls}" data-li="${li}"><span class="no" data-no="${li}">${li + 1}</span><span class="tx">${tokensHtml(line, li, model)}</span>${empty ? "" : '<span class="ni" title="Пояснити весь рядок">ⓘ</span>'}</div>`;
+            return `<div class="${cls}" data-li="${li}"><span class="no" data-no="${li}">${li + 1}</span><span class="tx">${tokensHtml(line, li, model)}${commentHtml(model, li)}</span>${empty ? "" : '<span class="ni" title="Пояснити весь рядок">ⓘ</span>'}</div>`;
         }).join("");
 
         let tail = "";
@@ -220,14 +239,68 @@
             ${b.ask ? `<div class="ask" style="margin-top:6px"><span class="lbl">Можливе запитання комісії</span><br>${b.ask}</div>` : ""}`;
     }
 
+    /* [[L:фрагмент]] → «рядок N»; [[C:фрагмент]] → «рядок N: код» (шукаємо спочатку в межах блока) */
+    function refs(html, model, b) {
+        return String(html || "").replace(/\[\[([LC]):(.+?)\]\]/g, (m, k, frag) => {
+            let i = -1;
+            for (let n = b.start; n <= b.end && i < 0; n++) if (model.textLines[n].includes(frag)) i = n;
+            if (i < 0) i = model.textLines.findIndex((l) => l.includes(frag));
+            if (i < 0) { (G.warnings = G.warnings || []).push(`[${model.file}] немає фрагмента «${frag}» у «${b.title}»`); return k === "L" ? "<b>рядок ?</b>" : ""; }
+            return k === "L" ? `<b>рядок ${i + 1}</b>` : `<b>рядок ${i + 1}</b>: <code>${esc(model.textLines[i].trim().slice(0, 110))}</code>`;
+        });
+    }
+
+    const paras = (t) => String(t || "").split(/\n\n/).map((x) => `<p>${x}</p>`).join("");
+
+    /* Якщо опису «як працює» немає, показуємо головні рядки блока з короткими поясненнями. */
+    function autoHow(model, b) {
+        const pick = [];
+        for (let i = b.start; i <= b.end; i++) if (window.GuideShort.comment(model, i)) pick.push(i);
+        if (!pick.length) return "";
+        const n = Math.min(5, pick.length);
+        const chosen = [];
+        for (let k = 0; k < n; k++) chosen.push(pick[Math.floor((k * pick.length) / n)]);
+        return `<p>Головні рядки цього блока й що кожен із них робить:</p><ul class="kwlist">${chosen.map((i) => `<li><b>рядок ${i + 1}</b> <code>${esc(model.textLines[i].trim().slice(0, 90))}</code> — ${esc(window.GuideShort.comment(model, i))}</li>`).join("")}</ul>`;
+    }
+
+    function blockDeep(model, b) {
+        const d = b.deep || {};
+        let h = `<p><b>${esc(b.title)}</b></p>`;
+        if (d.basic) h += `<div class="svc"><b>⚙ Це базовий код — докладно пояснювати його комісії не потрібно.</b> ${d.basic}</div>`;
+        h += sec("Що це і що робить", paras(refs(d.does || b.what || "", model, b)));
+        h += sec("Як це працює", d.how ? paras(refs(d.how, model, b)) : autoHow(model, b));
+        const use = d.use || b.why;
+        h += sec("Що тут використано і чому так", use ? paras(refs(use, model, b)) : "");
+        h += sec("Аналогія з життя", d.analogy ? paras(refs(d.analogy, model, b)) : "");
+        if (b.alt) h += `<div class="alt" style="margin-top:8px"><span class="lbl">Чому не інакше</span><br>${refs(b.alt, model, b)}</div>`;
+        const qa = d.ask || (b.ask ? [[null, b.ask]] : []);
+        qa.forEach((x) => {
+            h += `<div class="ask" style="margin-top:8px"><span class="lbl">Можливе запитання комісії</span><br>${x[0] ? `<b>${x[0]}</b><br>` : ""}${refs(x[1], model, b)}</div>`;
+        });
+        return h;
+    }
+
+    function blockTeaser(b) {
+        return `<p><b>${esc(b.title)}</b> — ${(b.deep && b.deep.does) || b.what || ""}</p>`;
+    }
+
+    function focusBlock(model, b) {
+        state.picked = model.blocks.indexOf(b);
+        applyBlockHighlight();
+        renderOutline();
+        scrollToLine(b.start, true);
+        showBlockPopup(model, b, null);
+    }
+
     function fileBody(model) {
         const info = G.ann[model.file] || {};
         if (!info.what) return "";
-        return `<p>${info.what}</p>`;
+        return `${serviceBanner(model.file)}<p>${info.what}</p>`;
     }
 
     function openExplain(head, tokenText, sub, bodyHtml, buttons) {
         const ex = $("#explain");
+        bodyHtml = window.GuideGloss.apply(bodyHtml);
         ex.innerHTML = `<div class="ex-head"><div class="what"><span class="tokv">${esc(tokenText)}</span><small>${esc(sub)}</small></div><button class="icon-btn" id="exClose" aria-label="Закрити">✕</button></div>
             <div class="ex-body">${bodyHtml}${buttons && buttons.length ? `<div class="ex-btns">${buttons.map((b, i) => `<button class="jump" data-ex-btn="${i}">${esc(b.label)}</button>`).join("")}</div>` : ""}</div>`;
         ex.classList.add("open");
@@ -242,7 +315,7 @@
         const note = lineIdx !== null ? model.notes[lineIdx] : null;
         let body = "";
         if (note) body += sec(`Рядок ${lineIdx + 1}`, `<p>${note.n}</p>${note.y ? `<div class="why"><span class="lbl">Чому так</span><br>${note.y}</div>` : ""}`);
-        body += sec("Блок коду", blockBody(b));
+        body += blockDeep(model, b);
         body += sec("Файл", fileBody(model));
         openExplain("", b.title, `Блок · рядки ${b.start + 1}–${b.end + 1} · ${model.file}`, body, []);
     }
@@ -260,11 +333,11 @@
         body += sec("Що робить цей рядок", info.what.map((w) => `<p>${w}</p>`).join(""));
         if (info.tokens.length) body += sec("Слова й символи рядка (клікніть на слово в коді — буде докладніше)", `<ul class="kwlist">${info.tokens.map((x) => `<li><code>${esc(x.w)}</code> — ${x.t}</li>`).join("")}</ul>`);
         body += sec("До якої частини сайту належить", `<p>${esc(info.part || "—")}</p>`);
-        if (info.block) body += sec(`Розділ коду: ${esc(info.block.title)}`, blockBody(info.block));
+        if (info.block) body += sec(`Частина коду, до якої належить рядок`, blockTeaser(info.block));
         body += sec("Файл", fileBody(model));
 
         const buttons = [];
-        if (info.block) buttons.push({ label: `Увесь розділ (рядки ${info.block.start + 1}–${info.block.end + 1})`, fn: () => { state.picked = model.blocks.indexOf(info.block); applyBlockHighlight(); renderOutline(); scrollToLine(info.block.start, true); } });
+        if (info.block) buttons.push({ label: `▶ Пояснити весь блок «${info.block.title}» (рядки ${info.block.start + 1}–${info.block.end + 1})`, fn: () => focusBlock(model, info.block) });
         openExplain("", `Рядок ${li + 1}`, `${model.file} · ${info.part || ""}`, body, buttons);
     }
 
@@ -285,11 +358,12 @@
         if (ex.sym) body += sec("Що це означає", symSection(ex.sym));
         if (ex.ident) body += sec("У цьому проєкті", identSection(ex.ident));
         if (note) body += sec(`Рядок ${li + 1}`, `<p>${note.n}</p>${note.y ? `<div class="why"><span class="lbl">Чому так</span><br>${note.y}</div>` : ""}`);
-        if (block) body += sec("Блок коду", blockBody(block));
+        if (block) body += sec("Частина коду, до якої належить слово", blockTeaser(block));
         body += sec("Файл", fileBody(model));
         if (!ex.sym && !ex.ident) body = sec("Що це означає", `<p>Частина коду. Дивіться пояснення рядка й блока нижче.</p>`) + body;
 
         const buttons = [{ label: `Пояснити весь рядок ${li + 1}`, fn: () => showLinePopup(model, li) }];
+        if (block) buttons.push({ label: `▶ Пояснити весь блок «${block.title}»`, fn: () => focusBlock(model, block) });
         ex.extra.forEach((e) => {
             if (e.type === "decl") {
                 buttons.push({ label: `Оголошення (рядок ${e.line + 1})`, fn: () => { scrollToLine(e.line, true); } });
@@ -395,6 +469,7 @@
                     <span class="sp"></span>
                     <input id="findInFile" placeholder="Знайти у файлі">
                     <span id="findInfo" style="color:var(--muted);min-width:14px"></span>
+                    <button class="small-btn on" id="cmBtn" title="Короткі коментарі в кінці рядків">// Коментарі</button>
                     <button class="small-btn" id="fsMinus" aria-label="Менший шрифт">A−</button>
                     <button class="small-btn" id="fsPlus" aria-label="Більший шрифт">A+</button>
                 </div>
@@ -485,6 +560,7 @@
 
             if (e.target.id === "toSiteBtn") window.GuideApp.showTab("site");
             if (e.target.id === "drawerBtn") { $(".side").classList.add("open"); $("#scrim").classList.add("open"); }
+            if (e.target.id === "cmBtn") { state.comments = !state.comments; e.target.classList.toggle("on", state.comments); if (state.file) { const sc = $("#edScroll").scrollTop; renderCode(); $("#edScroll").scrollTop = sc; } }
             if (e.target.id === "fsPlus") { state.fs = Math.min(24, state.fs + 1); $("#code").style.setProperty("--fs", state.fs + "px"); }
             if (e.target.id === "fsMinus") { state.fs = Math.max(10, state.fs - 1); $("#code").style.setProperty("--fs", state.fs + "px"); }
         });
@@ -500,7 +576,18 @@
         if (G.startFile) openFile(G.startFile);
     }
 
+    /* Службова перевірка: чи всі посилання [[L:…]] / [[C:…]] у глибоких поясненнях знаходять свій рядок. */
+    function checkDeep() {
+        let n = 0;
+        Object.keys(G.files).forEach((f) => {
+            const model = Core.fileModel(f);
+            model.blocks.forEach((b) => { if (b.deep) { blockDeep(model, b); n++; } });
+        });
+        return n;
+    }
+
     window.GuideUI = {
+        checkDeep,
         init,
         openCode,
         openFile,

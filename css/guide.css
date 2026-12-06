@@ -752,3 +752,28 @@ html.locked body > #app, html.locked #boot { visibility: hidden; }
 #gateForm .gateRem { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #c3cddc; }
 #gateForm button { padding: 13px; border: 0; border-radius: 12px; background: linear-gradient(90deg, #2563eb, #38bdf8); color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
 #gateMsg { min-height: 1.3em; font-size: 14px; color: #fca5a5; }
+
+/* ---- описи файлів у Провіднику, короткі коментарі в коді, плашки, терміни ---- */
+.tree .row { align-items: flex-start; white-space: normal; }
+.tree .row .ico { margin-top: 1px; }
+.tree .row .rn { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.tree .row .desc { color: var(--muted); font-size: 11.5px; font-weight: 400; white-space: normal; }
+.tree .row.root .desc { display: none; }
+
+.ln .cm { margin-left: 2.2em; color: var(--t-com); font-style: italic; opacity: 0.92; user-select: none; }
+.small-btn.on { background: var(--sel); color: var(--accent); }
+
+.svc {
+    margin: 0 0 10px;
+    padding: 9px 12px;
+    border-left: 4px solid var(--warn);
+    background: var(--bg3);
+    border-radius: 6px;
+    font-size: 13.5px;
+    line-height: 1.5;
+}
+.svc b { color: var(--warn); }
+.fileinfo .svc { margin-bottom: 12px; }
+
+.term { color: var(--muted); font-size: 0.93em; font-style: italic; }
+.ex-sec .kwlist li { margin-bottom: 4px; }

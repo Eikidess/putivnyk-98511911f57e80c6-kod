@@ -196,7 +196,8 @@
 
         /* ---- кнопки «код» біля елементів сторінки ---- */
         var layer = null, lastSig = "", rebuildTimer = null;
-        var UNIT = { H1: 1, H2: 1, H3: 1, H4: 1, P: 1, A: 1, BUTTON: 1, INPUT: 1, LABEL: 1, OBJECT: 1, IFRAME: 1, LI: 1, SUMMARY: 1 };
+        var UNIT = { H1: 1, A: 1, BUTTON: 1, INPUT: 1, SELECT: 1, TEXTAREA: 1, OBJECT: 1, IFRAME: 1, SUMMARY: 1 };
+        var COMP = /(chip|tile|pill|seg|tick|name-tag|change-card|modern-card|match|bar-line|kpi|flip-card|legend-item|finder-card|story-block|step-nav|timeline|formula|region|insight)/;
         var BOX = { FORM: 1, NAV: 1, HEADER: 1, MAIN: 1, SECTION: 1, ARTICLE: 1, ASIDE: 1 };
         var TEXTY = { DIV: 1, SPAN: 1, B: 1, STRONG: 1, SMALL: 1, I: 1 };
 
@@ -211,7 +212,7 @@
             if (!tag || el.namespaceURI === "http://www.w3.org/2000/svg") return "";
             if (el.closest("#__cb_layer")) return "";
             if (UNIT[tag]) return "leaf";
-            if (TEXTY[tag] && ownText(el) >= 2) return "leaf";
+            if (el.className && typeof el.className === "string" && COMP.test(el.className) && el.getBoundingClientRect().width > 60) return "leaf";
             if (BOX[tag]) return "box";
             if (tag === "DIV" && el.id) return "box";
             return "";
@@ -237,8 +238,7 @@
                 }
                 var key = par ? (par.tagName + "|" + (par.id || par.className) + "|" + el.tagName + "|" + el.className) : "";
                 groups[key] = (groups[key] || 0) + 1;
-                if (groups[key] > 1 && /(chip|tile|pill|seg|tick|name-tag|change-card|modern-card|match|bar-line|kpi|flip-card|legend-item|finder-card|suggestions)/.test(el.className + " " + (par ? par.id : "")) ) continue;
-                if (groups[key] > 3 && el.tagName === "LI") continue;
+                if (groups[key] > 1 && (COMP.test(el.className + " " + (par ? par.id : "")) || /^(A|BUTTON|INPUT)$/.test(el.tagName))) continue;
                 accepted.push(el);
                 res.push({ el: el, r: r, kind: kind, group: groups[key] === 1 && /(chip|tile|pill|seg|tick|name-tag|change-card|modern-card|match|bar-line|kpi|flip-card|legend-item|finder-card)/.test(el.className) });
             }
