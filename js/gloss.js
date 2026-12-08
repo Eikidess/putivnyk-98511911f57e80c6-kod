@@ -12,7 +12,8 @@
         const list = (G.glossTerms || []).slice().sort((a, b) => b.term.length - a.term.length);
         compiled = list.map((x) => {
             const edge = /^[A-Za-z]/.test(x.term) ? "(?<![\\w$.-])" : "(?<![\\p{L}\\d_-])";
-            return { term: x.term, text: x.text, re: new RegExp(edge + reEsc(x.term) + "(?![\\p{L}\\d_$-])", "u") };
+            const tail = /^[A-Za-z]/.test(x.term) ? "(?![\\p{L}\\d_$-]|\\.(?:html|js|css|svg|json|webp))" : "(?![\\p{L}\\d_$-])";
+            return { term: x.term, text: x.text, re: new RegExp(edge + reEsc(x.term) + tail, "u") };
         });
     }
 
@@ -38,7 +39,7 @@
                 if (m) {
                     const tag = m[1].toLowerCase();
                     const closing = p.charAt(1) === "/";
-                    if (!closing && skipAt < 0 && /linecode/.test(p)) skipAt = stack.length;
+                    if (!closing && skipAt < 0 && /linecode|refcode/.test(p)) skipAt = stack.length;
                     if (!closing && !/\/>$/.test(p) && !/^(br|hr|img|input)$/.test(tag)) stack.push(tag);
                     if (closing) {
                         const idx = stack.lastIndexOf(tag);

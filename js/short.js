@@ -306,7 +306,7 @@
         let c = "";
         const over = G.shortOver && G.shortOver[model.file];
         if (over && t) {
-            const hit = Object.keys(over).find((frag) => t.includes(frag));
+            const hit = Object.keys(over).find((frag) => (frag.charAt(0) === "#" ? Number(frag.slice(1)) === li + 1 : t.includes(frag)));
             if (hit) { cache[key] = over[hit]; return cache[key]; }
         }
         try {

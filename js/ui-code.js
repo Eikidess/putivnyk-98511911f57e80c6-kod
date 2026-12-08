@@ -239,6 +239,12 @@
             ${b.ask ? `<div class="ask" style="margin-top:6px"><span class="lbl">Можливе запитання комісії</span><br>${b.ask}</div>` : ""}`;
     }
 
+    /* рядок коду для цитати в поясненні: довгий обрізається по пробілу, а не посеред слова */
+    function shortCode(t) {
+        if (t.length <= 100) return t;
+        return t.slice(0, 100).replace(/\s+\S*$/, "") + " …";
+    }
+
     /* [[L:фрагмент]] → «рядок N»; [[C:фрагмент]] → «рядок N: код» (шукаємо спочатку в межах блока) */
     function refs(html, model, b) {
         return String(html || "").replace(/\[\[([LC]):(.+?)\]\]/g, (m, k, frag) => {
@@ -246,8 +252,74 @@
             for (let n = b.start; n <= b.end && i < 0; n++) if (model.textLines[n].includes(frag)) i = n;
             if (i < 0) i = model.textLines.findIndex((l) => l.includes(frag));
             if (i < 0) { (G.warnings = G.warnings || []).push(`[${model.file}] немає фрагмента «${frag}» у «${b.title}»`); return k === "L" ? "<b>рядок ?</b>" : ""; }
-            return k === "L" ? `<b>рядок ${i + 1}</b>` : `<b>рядок ${i + 1}</b>: <code>${esc(model.textLines[i].trim().slice(0, 110))}</code>`;
+            return k === "L" ? `<b>рядок ${i + 1}</b>` : `<b>рядок ${i + 1}</b>: <code class="refcode">${esc(shortCode(model.textLines[i].trim()))}</code>`;
+        }).replace(/\[\[J:.*?\]\]/g, (m) => xref(m));
+    }
+
+    /* [[J:файл|фрагмент|підпис]] → посилання, що відкриває цей файл на рядку з фрагментом (і пояснення його блока) */
+    function xref(html) {
+        return String(html || "").replace(/\[\[J:([^|]+)\|(.+?)\|(.+?)\]\]/g, (m, file, frag, label) => {
+            const text = G.files[file];
+            const i = text ? text.split("\n").findIndex((l) => l.includes(frag)) : -1;
+            if (i < 0) { (G.warnings = G.warnings || []).push(`[xref] немає «${frag}» у ${file}`); return label; }
+            return `<a class="xref" href="#" data-jump="${esc(JSON.stringify({ f: file, l: i }))}" title="Перейти до коду: ${esc(file)}, рядок ${i + 1}">${label}<small> ${esc(file.split("/").pop())}:${i + 1}</small> ↗</a>`;
         });
+    }
+
+    /* Автопосилання: назви функцій і головних масивів із проєкту в тексті пояснень стають посиланнями на їхній код. */
+    let fnIdx = null;
+    let fnRe = null;
+    function buildFnIndex() {
+        fnIdx = {};
+        const dup = {};
+        Object.keys(G.files).filter((f) => /^js\/[\w-]+\.js$/.test(f)).forEach((f) => {
+            G.files[f].split("\n").forEach((l, i) => {
+                const m = /^\s*(?:async\s+)?function\s+([a-z][a-z0-9]*[A-Z]\w*)\s*\(/.exec(l) || /^\s*const\s+([A-Z][A-Z0-9_]{3,})\s*=\s*[\[{]/.exec(l);
+                if (!m) return;
+                if (m[1] in fnIdx) dup[m[1]] = true; else fnIdx[m[1]] = { f, l: i };
+            });
+        });
+        Object.keys(dup).forEach((n) => { delete fnIdx[n]; });
+        const names = Object.keys(fnIdx).sort((a, b) => b.length - a.length);
+        fnRe = names.length ? new RegExp("(?<![\\w$.-])(" + names.join("|") + ")(?![\\w$])", "g") : null;
+    }
+
+    function autoLink(html, model, block) {
+        if (!fnIdx) buildFnIndex();
+        if (!fnRe) return html;
+        const parts = String(html).split(/(<[^>]+>)/);
+        const done = {};
+        let depthA = 0;
+        let skip = 0;
+        const stack = [];
+        for (let i = 0; i < parts.length; i++) {
+            const p = parts[i];
+            if (p.charAt(0) === "<") {
+                const m = /^<(\/?)\s*([a-z0-9]+)/i.exec(p);
+                if (!m) continue;
+                const tag = m[2].toLowerCase();
+                if (m[1] === "/") {
+                    if (tag === "a") depthA = Math.max(0, depthA - 1);
+                    const top = stack.length ? stack[stack.length - 1] : null;
+                    if (top && top.tag === tag) { stack.pop(); if (top.skip) skip--; }
+                } else if (!/\/>$/.test(p) && !/^(br|hr|img|input)$/.test(tag)) {
+                    const sk = /refcode|linecode|class="(?:no|tx)"/.test(p);
+                    stack.push({ tag, skip: sk });
+                    if (sk) skip++;
+                    if (tag === "a") depthA++;
+                }
+                continue;
+            }
+            if (depthA || skip || !p.trim()) continue;
+            parts[i] = p.replace(fnRe, (name) => {
+                const t = fnIdx[name];
+                if (done[name]) return name;
+                if (model && block && t.f === model.file && t.l >= block.start && t.l <= block.end) return name;
+                done[name] = true;
+                return `<a class="xref fn" href="#" data-jump="${esc(JSON.stringify({ f: t.f, l: t.l }))}" title="Перейти до коду: ${esc(t.f)}, рядок ${t.l + 1}">${name}</a>`;
+            });
+        }
+        return parts.join("");
     }
 
     const paras = (t) => String(t || "").split(/\n\n/).map((x) => `<p>${x}</p>`).join("");
@@ -271,13 +343,14 @@
         h += sec("Як це працює", d.how ? paras(refs(d.how, model, b)) : autoHow(model, b));
         const use = d.use || b.why;
         h += sec("Що тут використано і чому так", use ? paras(refs(use, model, b)) : "");
+        if (d.see && d.see.length) h += sec("Пов'язаний код — де це ще працює (натисніть, щоб перейти)", `<ul class="kwlist">${d.see.map((x) => `<li>${xref(`[[J:${x[1]}|${x[2]}|${x[0]}]]`)}${x[3] ? ` <span style="color:var(--muted)">— ${x[3]}</span>` : ""}</li>`).join("")}</ul>`);
         h += sec("Аналогія з життя", d.analogy ? paras(refs(d.analogy, model, b)) : "");
         if (b.alt) h += `<div class="alt" style="margin-top:8px"><span class="lbl">Чому не інакше</span><br>${refs(b.alt, model, b)}</div>`;
         const qa = d.ask || (b.ask ? [[null, b.ask]] : []);
         qa.forEach((x) => {
             h += `<div class="ask" style="margin-top:8px"><span class="lbl">Можливе запитання комісії</span><br>${x[0] ? `<b>${x[0]}</b><br>` : ""}${refs(x[1], model, b)}</div>`;
         });
-        return h;
+        return autoLink(h, model, b);
     }
 
     function blockTeaser(b) {
@@ -587,6 +660,8 @@
     }
 
     window.GuideUI = {
+        xref,
+        autoLink,
         checkDeep,
         init,
         openCode,

@@ -196,33 +196,44 @@
 
         /* ---- кнопки «код» біля елементів сторінки ---- */
         var layer = null, lastSig = "", rebuildTimer = null;
+        var SVGNS = "http://www.w3.org/2000/svg";
         var UNIT = { H1: 1, A: 1, BUTTON: 1, INPUT: 1, SELECT: 1, TEXTAREA: 1, OBJECT: 1, IFRAME: 1, SUMMARY: 1 };
-        var COMP = /(chip|tile|pill|seg|tick|name-tag|change-card|modern-card|match|bar-line|kpi|flip-card|legend-item|finder-card|story-block|step-nav|timeline|formula|region|insight)/;
         var BOX = { FORM: 1, NAV: 1, HEADER: 1, SECTION: 1, ARTICLE: 1, ASIDE: 1 };
-        var TEXTY = { DIV: 1, SPAN: 1, B: 1, STRONG: 1, SMALL: 1, I: 1 };
+        /* повторювані елементи: кожен має свою кнопку, а усі однакові підсвічуються разом */
+        var REPT = { chip: 1, tile: 1, pill: 1, seg: 1, tick: 1, "name-tag": 1, "change-card": 1, "modern-card": 1, match: 1, "bar-row": 1, kpi: 1, "flip-card": 1, "legend-item": 1, "finder-card": 1 };
+        /* унікальні складові сторінки: діаграми, сітки, панелі */
+        var UNIQT = { "story-block": 1, "step-nav": 1, timeline: 1, formula: 1, "region-insight": 1, chart: 1, legend: 1, "names-panel": 1, "kpi-grid": 1, "flip-grid": 1, "tile-grid": 1, "modern-grid": 1, "donut-wrap": 1, builder: 1, "map-block": 1, "map-wrap": 1, "tile-detail": 1, "suffix-map": 1, "search-card": 1 };
+        var groupsList = [], activeGroup = null, clearTimer = null;
 
-        function ownText(el) {
-            var t = "";
-            for (var n = el.firstChild; n; n = n.nextSibling) if (n.nodeType === 3) t += n.nodeValue;
-            return t.replace(/\s+/g, "").length;
+        function tok(el, table) {
+            var c = el.getAttribute && el.getAttribute("class");
+            if (!c) return "";
+            var p = c.split(/\s+/);
+            for (var i = 0; i < p.length; i++) if (table[p[i]] === 1) return p[i];
+            return "";
         }
 
         function isUnit(el) {
             var tag = el.tagName;
-            if (!tag || el.namespaceURI === "http://www.w3.org/2000/svg") return "";
+            if (!tag) return "";
             if (el.closest("#__cb_layer")) return "";
+            if (el.namespaceURI === SVGNS) {
+                if (tag.toLowerCase() === "svg" && el.parentNode && el.parentNode.namespaceURI !== SVGNS && el.getBoundingClientRect().width >= 60) return "leaf";
+                return "";
+            }
             if (UNIT[tag]) return "leaf";
-            if (el.className && typeof el.className === "string" && COMP.test(el.className) && el.getBoundingClientRect().width > 60) return "leaf";
             if (BOX[tag]) return "box";
             if (tag === "DIV" && el.id && /(map-block|info-block|compareRoot)/.test(el.id + " " + el.className)) return "box";
+            var w = el.getBoundingClientRect();
+            if (tok(el, REPT) && w.width > 30 && w.height > 14) return "leaf";
+            if (tok(el, UNIQT) && w.width > 60) return "leaf";
+            if (/^(catChart|sufChart|stackChart|donutWrap|kpis|catLegend|stackLegend|namesPanel|mapChips|rootChips|suffixChips)$/.test(el.id || "") && w.width > 60) return "leaf";
             return "";
         }
 
         function collect() {
             var all = document.body.querySelectorAll("*");
-            var res = [];
-            var groups = {};
-            var accepted = [];
+            var res = [], accepted = [], parents = [], groups = {};
             for (var i = 0; i < all.length; i++) {
                 var el = all[i];
                 var kind = isUnit(el);
@@ -236,19 +247,66 @@
                     var pr = par.getBoundingClientRect();
                     if (Math.abs(r.top - pr.top) < 5 && Math.abs(r.right - pr.right) < 5) continue;
                 }
-                var cm = COMP.exec(el.className && typeof el.className === "string" ? el.className : "");
-                var key = cm ? (el.tagName + "|" + cm[1]) : (par ? (par.tagName + "|" + (par.id || par.className) + "|" + el.tagName + "|" + el.className) : "");
-                groups[key] = (groups[key] || 0) + 1;
-                if (cm && groups[key] > 1) continue;
-                if (groups[key] > 1 && (COMP.test(el.className + " " + (par ? par.id : "")) || /^(A|BUTTON|INPUT)$/.test(el.tagName))) continue;
+                var pi = parents.indexOf(par);
+                if (pi < 0) { parents.push(par); pi = parents.length - 1; }
+                var rt = tok(el, REPT);
+                var gk = rt ? rt + "|" + pi : (/^(A|BUTTON|INPUT)$/.test(el.tagName) ? el.tagName + "|" + pi + "|" + (el.getAttribute("class") || "") : "");
+                var item = { el: el, r: r, kind: kind, gk: gk, g: null, idx: 0 };
+                if (gk) {
+                    groups[gk] = groups[gk] || { members: [] };
+                    item.g = groups[gk];
+                    item.idx = item.g.members.length;
+                    item.g.members.push(item);
+                }
                 accepted.push(el);
-                res.push({ el: el, r: r, kind: kind, group: groups[key] === 1 && /(chip|tile|pill|seg|tick|name-tag|change-card|modern-card|match|bar-line|kpi|flip-card|legend-item|finder-card)/.test(el.className) });
+                res.push(item);
             }
             return res;
         }
 
+        function setOutline(el, mode) {
+            if (el.__o === undefined) el.__o = el.style.outline;
+            el.style.outline = mode === "strong" ? "2px solid #2563eb" : "2px solid rgba(37,99,235,.34)";
+        }
+        function resetOutline(el) {
+            if (el.__o !== undefined) { el.style.outline = el.__o; el.__o = undefined; }
+        }
+        function clearActive() {
+            clearTimeout(clearTimer);
+            if (!activeGroup) return;
+            activeGroup.forEach(function (m) {
+                resetOutline(m.el);
+                if (m.small && m.btn) { m.btn.style.opacity = "0"; m.btn.style.pointerEvents = "none"; }
+                else if (m.btn) m.btn.style.opacity = ".88";
+            });
+            activeGroup = null;
+        }
+        function activate(m) {
+            clearTimeout(clearTimer);
+            var list = m.g ? m.g.members : [m];
+            if (activeGroup !== list) { clearActive(); activeGroup = list; }
+            list.forEach(function (x) {
+                setOutline(x.el, x === m ? "strong" : "dim");
+                if (x.btn) { x.btn.style.opacity = x === m ? "1" : (x.small ? ".8" : ".88"); x.btn.style.pointerEvents = "auto"; }
+            });
+        }
+        function leaveSoon() {
+            clearTimeout(clearTimer);
+            clearTimer = setTimeout(clearActive, 320);
+        }
+
+        document.addEventListener("mouseover", function (e) {
+            if (!window.__badges || window.__inspect || !e.target || !e.target.closest) return;
+            if (e.target.closest("#__cb_layer")) return;
+            for (var g = 0; g < groupsList.length; g++) {
+                var ms = groupsList[g].members;
+                for (var k = 0; k < ms.length; k++) if (ms[k].el.contains(e.target)) { activate(ms[k]); return; }
+            }
+            leaveSoon();
+        }, true);
+
         function layoutBadges() {
-            if (!window.__badges) { if (layer) layer.innerHTML = ""; lastSig = ""; return; }
+            if (!window.__badges) { if (layer) layer.innerHTML = ""; lastSig = ""; clearActive(); return; }
             if (!layer || !layer.isConnected) {
                 layer = document.createElement("div");
                 layer.id = "__cb_layer";
@@ -260,46 +318,61 @@
             var placed = [];
             var specs = [];
             for (var i = 0; i < items.length; i++) {
-                var r = items[i].r;
-                var isBox = items[i].kind === "box";
-                var w = isBox ? 58 : 50, h = 20;
+                var it = items[i];
+                var r = it.r;
+                var isBox = it.kind === "box";
+                var small = !!(it.g && it.g.members.length > 1 && it.idx > 0);
+                var w = small ? 30 : (isBox ? 58 : 50), h = small ? 16 : 20;
                 var x = isBox ? Math.max(2, r.left + sx + 6) : Math.max(2, r.right + sx - w - 6);
-                var y = r.top + sy - 8;
-                var tries = 0;
-                while (tries < 6) {
-                    var hit = false;
-                    for (var k = 0; k < placed.length; k++) {
-                        var q = placed[k];
-                        if (x < q.x + q.w + 2 && x + w + 2 > q.x && y < q.y + q.h + 2 && y + h + 2 > q.y) { hit = true; break; }
+                var y = r.top + sy - (small ? 6 : 8);
+                if (!small) {
+                    var tries = 0;
+                    while (tries < 6) {
+                        var hit = false;
+                        for (var k = 0; k < placed.length; k++) {
+                            var q = placed[k];
+                            if (x < q.x + q.w + 2 && x + w + 2 > q.x && y < q.y + q.h + 2 && y + h + 2 > q.y) { hit = true; break; }
+                        }
+                        if (!hit) break;
+                        y += h + 3;
+                        tries++;
                     }
-                    if (!hit) break;
-                    y += h + 3;
-                    tries++;
+                    placed.push({ x: x, y: y, w: w, h: h });
                 }
-                placed.push({ x: x, y: y, w: w, h: h });
-                specs.push({ el: items[i].el, x: Math.round(x), y: Math.round(y), group: items[i].group, box: isBox });
+                it.x = Math.round(x); it.y = Math.round(y); it.w = w; it.h = h; it.small = small; it.box = isBox;
+                specs.push(it);
             }
-            var sig = specs.map(function (b) { return b.x + "," + b.y; }).join(";");
+            var sig = specs.map(function (b) { return b.x + "," + b.y + (b.small ? "s" : ""); }).join(";");
             if (sig === lastSig) return;
             lastSig = sig;
+            clearActive();
             layer.innerHTML = "";
+            var seenG = [];
             specs.forEach(function (b) {
                 var btn = document.createElement("button");
                 btn.type = "button";
                 btn.className = "__cb";
-                btn.textContent = b.box ? "</> блок" : "</> код";
-                btn.title = "Показати код цього елемента" + (b.group ? " (і подібних)" : "");
-                btn.setAttribute("style", "position:absolute;pointer-events:auto;left:" + b.x + "px;top:" + b.y + "px;width:" + (b.box ? 58 : 50) + "px;height:20px;padding:0;margin:0;border:0;border-radius:10px;background:" + (b.box ? "#7c3aed" : "#2563eb") + ";color:#fff;font:700 10.5px/20px system-ui,sans-serif;letter-spacing:0;cursor:pointer;opacity:.88;box-shadow:0 1px 4px rgba(0,0,0,.35);text-align:center;white-space:nowrap");
-                btn.addEventListener("mouseenter", function () { b.el.__o = b.el.style.outline; b.el.style.outline = "2px solid #2563eb"; btn.style.opacity = "1"; });
-                btn.addEventListener("mouseleave", function () { b.el.style.outline = b.el.__o || ""; btn.style.opacity = ".88"; });
+                b.btn = btn;
+                var n = b.g ? b.g.members.length : 1;
+                btn.textContent = b.small ? "</>" : (b.box ? "</> блок" : (n > 1 ? "</> код ×" + n : "</> код"));
+                btn.title = n > 1
+                    ? "Код цього елемента. Таких однакових на сторінці: " + n + " — наведіть мишку, щоб побачити їх усі (вони підсвітяться блідіше)."
+                    : "Показати код цього елемента";
+                btn.setAttribute("style", "position:absolute;pointer-events:" + (b.small ? "none" : "auto") + ";left:" + b.x + "px;top:" + b.y + "px;width:" + b.w + "px;height:" + b.h + "px;padding:0;margin:0;border:0;border-radius:10px;background:" + (b.box ? "#7c3aed" : "#2563eb") + ";color:#fff;font:700 " + (b.small ? "9.5px/16px" : "10.5px/20px") + " system-ui,sans-serif;letter-spacing:0;cursor:pointer;opacity:" + (b.small ? "0" : ".88") + ";box-shadow:0 1px 4px rgba(0,0,0,.35);text-align:center;white-space:nowrap;transition:opacity .15s");
+                btn.addEventListener("mouseenter", function () { activate(b); });
+                btn.addEventListener("mouseleave", leaveSoon);
                 btn.addEventListener("click", function (e) {
                     e.preventDefault();
                     e.stopPropagation();
-                    b.el.style.outline = b.el.__o || "";
-                    parent.postMessage({ type: "showcode", info: describe(b.el) }, "*");
+                    clearActive();
+                    var info = describe(b.el);
+                    if (n > 1) info.group = { n: n, i: b.idx + 1, cls: tok(b.el, REPT) };
+                    parent.postMessage({ type: "showcode", info: info }, "*");
                 }, true);
                 layer.appendChild(btn);
+                if (b.g && seenG.indexOf(b.g) < 0) seenG.push(b.g);
             });
+            groupsList = seenG;
         }
 
         function scheduleLayout() {
@@ -419,6 +492,10 @@
 
         let body = "";
 
+        if (info.group) {
+            body += `<div class="ex-sec rep-note"><h4>Повторюваний елемент: ${info.group.n} однакових</h4><p>На цій сторінці таких елементів <b>${info.group.n}</b>; ви обрали №${info.group.i}. Усі вони збудовані <b>одним і тим самим кодом</b> (один шаблон у скрипті й одне правило в CSS), тому розбір нижче підходить кожному з них. Відрізняється лише вміст: текст, число або колір, які підставляє скрипт. На сайті всі однакові елементи підсвічуються блідо-синім, а обраний — яскраво-синім.</p></div>`;
+        }
+
         if (uis.length) {
             const u = uis[0];
             body += `<div class="ex-sec"><h4>Що це за елемент</h4><p><b>${esc(u.title)}</b></p><p>${u.what}</p>${u.why ? `<div class="why"><span class="lbl">Чому так</span><br>${u.why}</div>` : ""}</div>`;
@@ -428,9 +505,10 @@
 
         const dd = uis.length && (G.uimapDeep || {})[uis[0].sel];
         if (dd) {
-            body += `<div class="ex-sec"><h4>Як це працює — розбір для комісії</h4>${(dd.layers || []).map((l) => `<p><b>${l[0]}</b> ${l[1]}</p>`).join("")}`
+            body += `<div class="ex-sec"><h4>Як це працює — розбір для комісії</h4>${(dd.layers || []).map((l) => `<p><b>${l[0]}</b> ${window.GuideUI.autoLink(window.GuideUI.xref(l[1]))}</p>`).join("")}`
                 + (dd.analogy ? `<div class="alt" style="margin-top:8px"><span class="lbl">Аналогія з життя</span><br>${dd.analogy}</div>` : "")
-                + (dd.ask || []).map((x) => `<div class="ask" style="margin-top:8px"><span class="lbl">Можливе запитання комісії</span><br><b>${x[0]}</b><br>${x[1]}</div>`).join("")
+                + (dd.see && dd.see.length ? `<div class="see" style="margin-top:8px"><span class="lbl">Де цей код у проєкті (натисніть, щоб перейти)</span><ul class="kwlist">${dd.see.map((x) => `<li>${window.GuideUI.xref(`[[J:${x[1]}|${x[2]}|${x[0]}]]`)} <span style="color:var(--muted)">— ${x[3] || ""}</span></li>`).join("")}</ul></div>` : "")
+                + (dd.ask || []).map((x) => `<div class="ask" style="margin-top:8px"><span class="lbl">Можливе запитання комісії</span><br><b>${x[0]}</b><br>${window.GuideUI.autoLink(window.GuideUI.xref(x[1]))}</div>`).join("")
                 + `</div>`;
         }
 
@@ -542,7 +620,8 @@
     document.addEventListener("click", (e) => {
         const j = e.target.closest("[data-jump]");
         if (!j) return;
+        e.preventDefault();
         const d = JSON.parse(j.dataset.jump);
-        window.GuideUI.openCode(d.f, d.a || null);
+        window.GuideUI.openCode(d.f, d.a || null, d.l !== undefined ? { line: d.l } : undefined);
     });
 })();
