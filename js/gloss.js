@@ -27,7 +27,9 @@
         const used = {};
         const stack = [];
         let pendingAfterCode = [];
-        let budget = 6; // не більше шести пояснень в одному вікні, щоб текст не розпливався
+        let skipAt = -1;
+        const holds = [];
+        let budget = 14; // ліміт пояснень в одному вікні, щоб текст не розпливався
 
         for (let i = 0; i < parts.length; i++) {
             const p = parts[i];
@@ -36,10 +38,12 @@
                 if (m) {
                     const tag = m[1].toLowerCase();
                     const closing = p.charAt(1) === "/";
+                    if (!closing && skipAt < 0 && /linecode/.test(p)) skipAt = stack.length;
                     if (!closing && !/\/>$/.test(p) && !/^(br|hr|img|input)$/.test(tag)) stack.push(tag);
                     if (closing) {
                         const idx = stack.lastIndexOf(tag);
                         if (idx >= 0) stack.length = idx;
+                        if (skipAt >= 0 && stack.length <= skipAt) skipAt = -1;
                         if (tag === "code" && pendingAfterCode.length && !stack.includes("code")) {
                             parts[i] = p + pendingAfterCode.map((t) => note(t)).join("");
                             pendingAfterCode = [];
@@ -48,7 +52,7 @@
                 }
                 continue;
             }
-            if (stack.includes("button") || stack.includes("h4") || stack.includes("a")) continue;
+            if (skipAt >= 0 || stack.includes("button") || stack.includes("h4") || stack.includes("a")) continue;
             const inCode = stack.includes("code");
             if (!p.trim() || budget <= 0) continue;
             let txt = p;
@@ -63,9 +67,14 @@
                 if (/^\s*\(/.test(after) || /^\s*\(/.test(parts[i + 1] === "</code>" ? (parts[i + 2] || "") : "")) continue;
                 budget--;
                 if (inCode) pendingAfterCode.push(x.text);
-                else txt = txt.slice(0, end) + note(x.text) + after;
+                else {
+                    const wrapped = txt.charAt(m.index - 1) === "(" && after.charAt(0) === ")";
+                    const cut = wrapped ? end + 1 : end;
+                    holds.push(note(x.text));
+                    txt = txt.slice(0, cut) + "\u0001" + (holds.length - 1) + "\u0002" + txt.slice(cut);
+                }
             }
-            parts[i] = txt;
+            parts[i] = txt.replace(/\u0001(\d+)\u0002/g, (m0, n) => holds[Number(n)]);
         }
         return parts.join("");
     }

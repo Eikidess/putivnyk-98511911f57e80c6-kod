@@ -198,7 +198,7 @@
         var layer = null, lastSig = "", rebuildTimer = null;
         var UNIT = { H1: 1, A: 1, BUTTON: 1, INPUT: 1, SELECT: 1, TEXTAREA: 1, OBJECT: 1, IFRAME: 1, SUMMARY: 1 };
         var COMP = /(chip|tile|pill|seg|tick|name-tag|change-card|modern-card|match|bar-line|kpi|flip-card|legend-item|finder-card|story-block|step-nav|timeline|formula|region|insight)/;
-        var BOX = { FORM: 1, NAV: 1, HEADER: 1, MAIN: 1, SECTION: 1, ARTICLE: 1, ASIDE: 1 };
+        var BOX = { FORM: 1, NAV: 1, HEADER: 1, SECTION: 1, ARTICLE: 1, ASIDE: 1 };
         var TEXTY = { DIV: 1, SPAN: 1, B: 1, STRONG: 1, SMALL: 1, I: 1 };
 
         function ownText(el) {
@@ -214,7 +214,7 @@
             if (UNIT[tag]) return "leaf";
             if (el.className && typeof el.className === "string" && COMP.test(el.className) && el.getBoundingClientRect().width > 60) return "leaf";
             if (BOX[tag]) return "box";
-            if (tag === "DIV" && el.id) return "box";
+            if (tag === "DIV" && el.id && /(map-block|info-block|compareRoot)/.test(el.id + " " + el.className)) return "box";
             return "";
         }
 
@@ -236,8 +236,10 @@
                     var pr = par.getBoundingClientRect();
                     if (Math.abs(r.top - pr.top) < 5 && Math.abs(r.right - pr.right) < 5) continue;
                 }
-                var key = par ? (par.tagName + "|" + (par.id || par.className) + "|" + el.tagName + "|" + el.className) : "";
+                var cm = COMP.exec(el.className && typeof el.className === "string" ? el.className : "");
+                var key = cm ? (el.tagName + "|" + cm[1]) : (par ? (par.tagName + "|" + (par.id || par.className) + "|" + el.tagName + "|" + el.className) : "");
                 groups[key] = (groups[key] || 0) + 1;
+                if (cm && groups[key] > 1) continue;
                 if (groups[key] > 1 && (COMP.test(el.className + " " + (par ? par.id : "")) || /^(A|BUTTON|INPUT)$/.test(el.tagName))) continue;
                 accepted.push(el);
                 res.push({ el: el, r: r, kind: kind, group: groups[key] === 1 && /(chip|tile|pill|seg|tick|name-tag|change-card|modern-card|match|bar-line|kpi|flip-card|legend-item|finder-card)/.test(el.className) });
