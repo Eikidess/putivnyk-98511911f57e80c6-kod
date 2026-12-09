@@ -203,7 +203,7 @@
         var REPT = { chip: 1, tile: 1, pill: 1, seg: 1, tick: 1, "name-tag": 1, "change-card": 1, "modern-card": 1, match: 1, "bar-row": 1, kpi: 1, "flip-card": 1, "legend-item": 1, "finder-card": 1 };
         /* унікальні складові сторінки: діаграми, сітки, панелі */
         var UNIQT = { "story-block": 1, "step-nav": 1, timeline: 1, formula: 1, "region-insight": 1, chart: 1, legend: 1, "names-panel": 1, "kpi-grid": 1, "flip-grid": 1, "tile-grid": 1, "modern-grid": 1, "donut-wrap": 1, builder: 1, "map-block": 1, "map-wrap": 1, "tile-detail": 1, "suffix-map": 1, "search-card": 1 };
-        var groupsList = [], activeGroup = null, clearTimer = null;
+        var groupsList = [], activeGroup = null, clearTimer = null, momentBtns = [];
 
         function tok(el, table) {
             var c = el.getAttribute && el.getAttribute("class");
@@ -298,6 +298,13 @@
         document.addEventListener("mouseover", function (e) {
             if (!window.__badges || window.__inspect || !e.target || !e.target.closest) return;
             if (e.target.closest("#__cb_layer")) return;
+            for (var mi = 0; mi < momentBtns.length; mi++) {
+                var mbn = momentBtns[mi];
+                if (mbn.always) continue;
+                var on = mbn.el.contains(e.target);
+                mbn.btn.style.opacity = on ? ".92" : "0";
+                mbn.btn.style.pointerEvents = on ? "auto" : "none";
+            }
             for (var g = 0; g < groupsList.length; g++) {
                 var ms = groupsList[g].members;
                 for (var k = 0; k < ms.length; k++) if (ms[k].el.contains(e.target)) { activate(ms[k]); return; }
@@ -342,11 +349,40 @@
                 it.x = Math.round(x); it.y = Math.round(y); it.w = w; it.h = h; it.small = small; it.box = isBox;
                 specs.push(it);
             }
-            var sig = specs.map(function (b) { return b.x + "," + b.y + (b.small ? "s" : ""); }).join(";");
+            var mspecs = [];
+            (window.__momentSels || []).forEach(function (ms) {
+                var els;
+                try { els = document.querySelectorAll(ms.sel); } catch (err) { return; }
+                var cnt = 0;
+                for (var q = 0; q < els.length && cnt < 6; q++) {
+                    var me = els[q];
+                    var mr = me.getBoundingClientRect();
+                    if (mr.width < 60 || mr.height < 30 || getComputedStyle(me).visibility === "hidden") continue;
+                    cnt++;
+                    mspecs.push({ el: me, g: ms.g, always: ms.always, x: Math.round(Math.max(2, mr.right + sx - 100)), y: Math.round(mr.bottom + sy - 26) });
+                }
+            });
+            var sig = specs.map(function (b) { return b.x + "," + b.y + (b.small ? "s" : ""); }).join(";") + "|" + mspecs.map(function (b) { return b.g + b.x + "," + b.y; }).join(";");
             if (sig === lastSig) return;
             lastSig = sig;
             clearActive();
             layer.innerHTML = "";
+            momentBtns = [];
+            mspecs.forEach(function (ms) {
+                var mb = document.createElement("button");
+                mb.type = "button";
+                mb.className = "__cb";
+                mb.textContent = "❓ де в коді?";
+                mb.title = "Запитання, які може поставити комісія про цей елемент";
+                mb.setAttribute("style", "position:absolute;left:" + ms.x + "px;top:" + ms.y + "px;width:94px;height:20px;padding:0;margin:0;border:0;border-radius:10px;background:#ea580c;color:#fff;font:700 10.5px/20px system-ui,sans-serif;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.35);text-align:center;white-space:nowrap;transition:opacity .15s;pointer-events:" + (ms.always ? "auto" : "none") + ";opacity:" + (ms.always ? ".92" : "0"));
+                mb.addEventListener("click", function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    parent.postMessage({ type: "moments", g: ms.g }, "*");
+                }, true);
+                layer.appendChild(mb);
+                momentBtns.push({ el: ms.el, btn: mb, always: ms.always });
+            });
             var seenG = [];
             specs.forEach(function (b) {
                 var btn = document.createElement("button");
@@ -407,18 +443,66 @@
         setInterval(function () { document.querySelectorAll("iframe").forEach(hook); }, 400);
     }
 
+    /* ---------- запитання комісії «де в коді …?» ---------- */
+
+    const MOMENT_GROUPS = {
+        map: ["Карта України", "map.html"],
+        sufmap: ["Карта суфіксів", "history.html"],
+        flip: ["Картки, що перевертаються", "history.html"],
+        tabs: ["Вкладки", "history.html"],
+        stage: ["Повзунок етапів", "history.html"],
+        builder: ["Конструктор прізвища", "history.html"],
+        tiles: ["Плитки-прізвища", "history.html"],
+        stepnav: ["Меню кроків і прокрутка", "history.html"],
+        reveal: ["Поява блоків", "history.html"],
+        kpi: ["Показники (числа)", "compare.html"],
+        bars: ["Діаграми зі смугами", "compare.html"],
+        stack: ["Складена смуга", "compare.html"],
+        donut: ["Кільцева діаграма", "compare.html"],
+        match: ["Спільні прізвища", "compare.html"],
+        finder: ["Пошук прізвища", "index.html"],
+        theme: ["Перемикач теми", "*"],
+        nav: ["Шапка й меню", "*"]
+    };
+
+    function momentOnPage(g, page) {
+        const d = MOMENT_GROUPS[g];
+        return !!d && (d[1] === "*" || d[1] === page);
+    }
+
+    function momentsPanel(g) {
+        const d = MOMENT_GROUPS[g];
+        if (!d) return;
+        const list = (G.moments || []).map((m, i) => ({ m, i })).filter((x) => x.m.g === g);
+        const body = `<div class="ex-sec"><h4>Де в коді …? (натисніть запитання — відкрию точний рядок)</h4><ul class="kwlist">${list.map((x) => `<li><a class="xref" href="#" data-moment="${x.i}">${esc(x.m.q)} ↗</a><br><small style="color:var(--muted)">${esc(x.m.file)}</small></li>`).join("")}</ul></div>`;
+        window.GuideUI.panel(d[0], "Запитання, які може поставити комісія", body, []);
+    }
+
+    function renderMomentBar() {
+        const bar = $("#momentBar");
+        if (!bar) return;
+        const groups = Object.keys(MOMENT_GROUPS).filter((g) => momentOnPage(g, site.page) && (G.moments || []).some((m) => m.g === g));
+        const quick = (g) => (G.moments || []).map((m, i) => ({ m, i })).filter((x) => x.m.g === g).slice(0, 7);
+        bar.innerHTML = `<span class="mb-title">Комісія може спитати «де в коді …?»</span>` + groups.map((g) => {
+            const q = g === "map" || g === "sufmap" ? quick(g).map((x) => `<a class="mchip" href="#" data-moment="${x.i}" title="${esc(x.m.q)}">${esc(x.m.short)}</a>`).join("") : "";
+            return `<span class="mgroup"><button class="mchip all" data-mgroup="${g}">❓ ${esc(MOMENT_GROUPS[g][0])}</button>${q}</span>`;
+        }).join("");
+    }
+
     function buildPage() {
         let html = G.files[site.page];
         html = html.replace(/<link rel="stylesheet" href="([^"]+)">/g, (m, href) => `<style data-src="${href}">${cssFor(href)}</style>`);
         html = html.replace(/<script src="([^"]+)"><\/script>/g, (m, src) => `<script data-src="${src}">${jsFor(src)}<\/script>`);
         html = html.replace(/<object id="(ukraineMap|suffixMap)"[^>]*><\/object>/g, (m, id) => `<iframe id="${id}" title="Карта України" frameborder="0" srcdoc="${escAttr(svgDoc())}"></iframe>`);
         const sels = G.uimap.map((u) => u.sel);
-        const shim = `<script>window.__page=${JSON.stringify(site.page)};window.__search=${JSON.stringify(site.search)};window.__inspect=${site.inspect};window.__badges=${site.badges};window.__uiSels=${JSON.stringify(sels)};(${shimMain.toString()})();<\/script>`;
+        const msels = (G.momentSels || []).filter((s) => momentOnPage(s.g, site.page));
+        const shim = `<script>window.__page=${JSON.stringify(site.page)};window.__search=${JSON.stringify(site.search)};window.__inspect=${site.inspect};window.__badges=${site.badges};window.__uiSels=${JSON.stringify(sels)};window.__momentSels=${JSON.stringify(msels)};(${shimMain.toString()})();<\/script>`;
         return html.replace("<head>", () => "<head>" + shim);
     }
 
     function loadSite() {
         $("#siteFrame").srcdoc = buildPage();
+        renderMomentBar();
         document.querySelectorAll("#sitePages .chip").forEach((b) => b.classList.toggle("active", b.dataset.page === site.page));
     }
 
@@ -512,6 +596,16 @@
                 + `</div>`;
         }
 
+        const mg = [];
+        (G.momentSels || []).forEach((s) => {
+            const ok = s.sel.charAt(0) === "#" ? s.sel.slice(1) === info.id : s.sel.charAt(0) === "." ? (" " + info.cls + " ").includes(" " + s.sel.slice(1) + " ") : s.sel === info.tag;
+            if (ok || (info.map && s.g === (info.map === "suffixMap" ? "sufmap" : "map"))) { if (mg.indexOf(s.g) < 0) mg.push(s.g); }
+        });
+        mg.forEach((g) => {
+            const list = (G.moments || []).map((m, i) => ({ m, i })).filter((x) => x.m.g === g);
+            body += `<div class="ex-sec"><h4>Що ще можуть спитати: ${esc(MOMENT_GROUPS[g][0])}</h4><ul class="kwlist">${list.map((x) => `<li><a class="xref" href="#" data-moment="${x.i}">${esc(x.m.q)} ↗</a></li>`).join("")}</ul></div>`;
+        });
+
         const btns = [];
         const addBtn = (label, fn) => { btns.push({ label, fn }); return btns.length - 1; };
 
@@ -576,7 +670,13 @@
                 <button class="toggle" id="inspectBtn"></button>
                 <div class="hint" id="siteHint"></div>
             </div>
+            <div class="moment-bar" id="momentBar"></div>
             <iframe id="siteFrame" title="Прев'ю сайту"></iframe>`;
+
+        $("#momentBar").addEventListener("click", (e) => {
+            const b = e.target.closest("[data-mgroup]");
+            if (b) momentsPanel(b.dataset.mgroup);
+        });
 
         $("#sitePages").addEventListener("click", (e) => {
             const b = e.target.closest("[data-page]");
@@ -605,6 +705,8 @@
                 inspectPanel(d.info, false);
             } else if (d.type === "showcode") {
                 inspectPanel(d.info, true);
+            } else if (d.type === "moments") {
+                momentsPanel(d.g);
             }
         });
 
@@ -618,6 +720,12 @@
     window.GuidePages = { renderQA, renderRef, init, ensureLoaded };
 
     document.addEventListener("click", (e) => {
+        const mm = e.target.closest("[data-moment]");
+        if (mm) {
+            e.preventDefault();
+            window.GuideUI.openMoment(Number(mm.dataset.moment));
+            return;
+        }
         const j = e.target.closest("[data-jump]");
         if (!j) return;
         e.preventDefault();

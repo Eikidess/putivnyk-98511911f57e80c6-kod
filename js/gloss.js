@@ -39,7 +39,7 @@
                 if (m) {
                     const tag = m[1].toLowerCase();
                     const closing = p.charAt(1) === "/";
-                    if (!closing && skipAt < 0 && /linecode|refcode/.test(p)) skipAt = stack.length;
+                    if (!closing && skipAt < 0 && /linecode|refcode|"moment"/.test(p)) skipAt = stack.length;
                     if (!closing && !/\/>$/.test(p) && !/^(br|hr|img|input)$/.test(tag)) stack.push(tag);
                     if (closing) {
                         const idx = stack.lastIndexOf(tag);

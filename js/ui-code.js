@@ -335,11 +335,177 @@
         return `<p>Головні рядки цього блока й що кожен із них робить:</p><ul class="kwlist">${chosen.map((i) => `<li><b>рядок ${i + 1}</b> <code>${esc(model.textLines[i].trim().slice(0, 90))}</code> — ${esc(window.GuideShort.comment(model, i))}</li>`).join("")}</ul>`;
     }
 
+    /* ---------- запитання комісії «де в коді …?» ---------- */
+
+    const jumpLink = (file, line, label, title) => `<a class="xref" href="#" data-jump="${esc(JSON.stringify({ f: file, l: line }))}" title="${esc(title || `${file}, рядок ${line + 1}`)}">${label} ↗</a>`;
+    const momentLink = (i, label) => `<a class="xref" href="#" data-moment="${i}">${esc(label)} ↗</a>`;
+
+    function momentLine(m) {
+        if (m.line === undefined) {
+            const text = G.files[m.file];
+            m.line = text ? text.split("\n").findIndex((l) => l.includes(m.frag)) : -1;
+            if (m.line < 0) (G.warnings = G.warnings || []).push(`[moment] немає «${m.frag}» у ${m.file}`);
+        }
+        return m.line;
+    }
+
+    function openMoment(i) {
+        const m = (G.moments || [])[i];
+        if (!m) return;
+        const line = momentLine(m);
+        if (line >= 0) openCode(m.file, null, { line, moment: m });
+    }
+
+    function momentsOf(model, b) {
+        return (G.moments || []).map((m, i) => ({ m, i })).filter((x) => x.m.file === model.file && momentLine(x.m) >= b.start && momentLine(x.m) <= b.end);
+    }
+
+    /* ---------- перехресні посилання між файлами: той самий id чи клас у HTML, CSS і JS ---------- */
+
+    let tokIdx = null;
+
+    function tokensOfLine(file, t) {
+        const out = [];
+        const add = (x) => { if (!/^#[0-9a-fA-F]{3,8}$/.test(x) && out.indexOf(x) < 0) out.push(x); };
+        if (file.endsWith(".css")) {
+            if (/[{,]\s*$/.test(t) && !/^\s*(@|\/\*)/.test(t)) {
+                (t.replace(/\[[^\]]*\]/g, "").replace(/"[^"]*"/g, "").match(/[.#][A-Za-z_][\w-]*/g) || []).forEach(add);
+            }
+            return out;
+        }
+        let m;
+        const reCls = /class=["']([^"']+)["']/g;
+        while ((m = reCls.exec(t))) m[1].split(/\s+/).forEach((c) => { if (/^[A-Za-z_][\w-]*$/.test(c)) add("." + c); });
+        const reList = /classList\.\w+\(\s*["']([\w-]+)["']/g;
+        while ((m = reList.exec(t))) add("." + m[1]);
+        const reSel = /["'`]([.#][^"'`]*)["'`]/g;
+        while ((m = reSel.exec(t))) (m[1].match(/[.#][A-Za-z_][\w-]*/g) || []).forEach(add);
+        const reId = /(?:getElementById\(\s*|\sid=)["']([\w-]+)["']/g;
+        while ((m = reId.exec(t))) add("#" + m[1]);
+        return out;
+    }
+
+    function buildTokIdx() {
+        tokIdx = {};
+        Object.keys(G.files).filter((f) => /\.(html|css|js)$/.test(f) && !/^data\//.test(f)).forEach((f) => {
+            G.files[f].split("\n").forEach((l, i) => {
+                tokensOfLine(f, l).forEach((tk) => { (tokIdx[tk] = tokIdx[tk] || []).push({ f, l: i }); });
+            });
+        });
+    }
+
+    function crossRefs(model, b) {
+        if (!tokIdx) buildTokIdx();
+        const toks = [];
+        for (let i = b.start; i <= b.end; i++) tokensOfLine(model.file, model.textLines[i]).forEach((x) => { if (toks.indexOf(x) < 0) toks.push(x); });
+        const outside = (p) => !(p.f === model.file && p.l >= b.start && p.l <= b.end);
+        const ranked = toks
+            .map((x, k) => ({ x, k, n: (tokIdx[x] || []).filter(outside).length }))
+            .filter((r) => r.n > 0 && r.n <= 40)
+            .sort((a, z) => a.k - z.k);
+        const caps = { css: 8, html: 4, js: 5 };
+        const res = { css: [], html: [], js: [] };
+        const seen = {};
+        const perTok = {};
+        ranked.forEach((r) => {
+            tokIdx[r.x].filter(outside).forEach((p) => {
+                const kind = p.f.endsWith(".css") ? "css" : p.f.endsWith(".html") ? "html" : "js";
+                if (res[kind].length >= caps[kind]) return;
+                const tk = kind + r.x;
+                if ((perTok[tk] || 0) >= 2) return;
+                perTok[tk] = (perTok[tk] || 0) + 1;
+                let key = p.f + ":" + p.l;
+                let label;
+                const text = G.files[p.f].split("\n")[p.l].trim();
+                if (kind === "js") {
+                    const blk = Core.blockAt(Core.fileModel(p.f), p.l);
+                    key = p.f + "#" + (blk ? blk.start : p.l);
+                    label = blk ? blk.title : text.slice(0, 50);
+                } else label = text.length > 54 ? text.slice(0, 52) + "…" : text;
+                if (seen[key]) return;
+                seen[key] = true;
+                res[kind].push({ f: p.f, l: p.l, label, tok: r.x });
+            });
+        });
+        return res;
+    }
+
+    function crossRefsHtml(model, b) {
+        const r = crossRefs(model, b);
+        const part = (title, arr, code) => (arr.length
+            ? `<p style="margin:8px 0 2px"><b>${title}</b></p><ul class="kwlist">${arr.map((x) => `<li>${jumpLink(x.f, x.l, code ? `<code>${esc(x.label)}</code>` : esc(x.label), `${x.f}, рядок ${x.l + 1} (спільне: ${x.tok})`)} <small style="color:var(--muted)">${esc(x.f.split("/").pop())}:${x.l + 1} · через ${esc(x.tok)}</small></li>`).join("")}</ul>`
+            : "");
+        const body = part("Оформлення (CSS) — як це виглядає", r.css, true) + part("Розмітка (HTML) — де елемент створено", r.html, true) + part("Скрипти (JavaScript) — що з цим відбувається", r.js, false);
+        return body ? sec("Де це продовжується в інших файлах (натисніть, щоб перейти)", `<p style="color:var(--muted);font-size:13px">Знайдено за спільними назвами класів та id: той самий елемент зустрічається в кількох мовах.</p>${body}`) : "";
+    }
+
+    function ownFunctionName(model, b) {
+        for (let i = b.start; i <= Math.min(b.end, b.start + 3); i++) {
+            const m = /^\s*(?:async\s+)?function\s+(\w+)\s*\(/.exec(model.textLines[i] || "");
+            if (m) return m[1];
+        }
+        return "";
+    }
+
+    function askMoreHtml(model, b) {
+        let h = "";
+        const own = momentsOf(model, b);
+        const groups = {};
+        own.forEach((x) => { groups[x.m.g] = true; });
+        const ownIds = {};
+        own.forEach((x) => { ownIds[x.i] = true; });
+        const rel = (G.moments || []).map((m, i) => ({ m, i })).filter((x) => groups[x.m.g] && !ownIds[x.i]);
+        const li = (x) => `<li>${momentLink(x.i, x.m.q)}</li>`;
+        if (own.length) h += `<p><b>Відповідь на ці запитання — саме в цьому блоці:</b></p><ul class="kwlist">${own.map(li).join("")}</ul>`;
+        if (rel.length) h += `<p><b>Запитання про цей самий елемент сайту:</b></p><ul class="kwlist">${rel.slice(0, 12).map(li).join("")}</ul>`;
+
+        const idx = model.blocks.indexOf(b);
+        const prev = model.blocks[idx - 1];
+        const next = model.blocks[idx + 1];
+        const nb = [];
+        if (prev) nb.push(`<li>← попередній: ${jumpLink(model.file, prev.start, esc(prev.title))}</li>`);
+        if (next) nb.push(`<li>→ наступний: ${jumpLink(model.file, next.start, esc(next.title))}</li>`);
+        if (nb.length) h += `<p><b>Блоки поруч у цьому файлі:</b></p><ul class="kwlist">${nb.join("")}</ul>`;
+
+        if (!fnIdx) buildFnIndex();
+        const me = ownFunctionName(model, b);
+        const text = model.textLines.slice(b.start, b.end + 1).join("\n");
+        const calls = [];
+        if (fnRe) {
+            const re = new RegExp(fnRe.source, "g");
+            let m;
+            while ((m = re.exec(text))) {
+                const t = fnIdx[m[1]];
+                if (!t || m[1] === me || calls.some((c) => c.name === m[1])) continue;
+                if (t.f === model.file && t.l >= b.start && t.l <= b.end) continue;
+                calls.push({ name: m[1], t });
+            }
+        }
+        if (calls.length) h += `<p><b>Цей блок звертається до:</b></p><ul class="kwlist">${calls.slice(0, 6).map((c) => `<li>${jumpLink(c.t.f, c.t.l, `<code>${esc(c.name)}</code>`)} <small style="color:var(--muted)">${esc(c.t.f.split("/").pop())}:${c.t.l + 1}</small></li>`).join("")}</ul>`;
+
+        if (me) {
+            const callers = [];
+            const re = new RegExp("(?<![\\w$.])" + me + "\\s*\\(");
+            Object.keys(G.files).filter((f) => /^js\/[\w-]+\.js$/.test(f)).forEach((f) => {
+                G.files[f].split("\n").forEach((l, i) => {
+                    if (callers.length >= 5 || !re.test(l) || /^\s*(?:async\s+)?function\s/.test(l)) return;
+                    if (f === model.file && i >= b.start && i <= b.end) return;
+                    const blk = Core.blockAt(Core.fileModel(f), i);
+                    if (callers.some((c) => c.f === f && c.blk === (blk ? blk.start : i))) return;
+                    callers.push({ f, l: i, blk: blk ? blk.start : i, title: blk ? blk.title : l.trim().slice(0, 40) });
+                });
+            });
+            if (callers.length) h += `<p><b>Звідки викликається <code>${esc(me)}</code>:</b></p><ul class="kwlist">${callers.map((c) => `<li>${jumpLink(c.f, c.l, esc(c.title))} <small style="color:var(--muted)">${esc(c.f.split("/").pop())}:${c.l + 1}</small></li>`).join("")}</ul>`;
+        }
+        return h ? sec("Що ще можуть спитати і що поруч", h) : "";
+    }
+
     function blockDeep(model, b) {
         const d = b.deep || {};
         let h = `<p><b>${esc(b.title)}</b></p>`;
         if (d.basic) h += `<div class="svc"><b>⚙ Це базовий код — докладно пояснювати його комісії не потрібно.</b> ${d.basic}</div>`;
         h += sec("Що це і що робить", paras(refs(d.does || b.what || "", model, b)));
+        h += crossRefsHtml(model, b);
         h += sec("Як це працює", d.how ? paras(refs(d.how, model, b)) : autoHow(model, b));
         const use = d.use || b.why;
         h += sec("Що тут використано і чому так", use ? paras(refs(use, model, b)) : "");
@@ -350,6 +516,7 @@
         qa.forEach((x) => {
             h += `<div class="ask" style="margin-top:8px"><span class="lbl">Можливе запитання комісії</span><br>${x[0] ? `<b>${x[0]}</b><br>` : ""}${refs(x[1], model, b)}</div>`;
         });
+        h += askMoreHtml(model, b);
         return autoLink(h, model, b);
     }
 
@@ -384,9 +551,12 @@
         });
     }
 
-    function showBlockPopup(model, b, lineIdx) {
+    function showBlockPopup(model, b, lineIdx, moment) {
         const note = lineIdx !== null ? model.notes[lineIdx] : null;
         let body = "";
+        if (moment) {
+            body += `<div class="moment"><span class="lbl">Запитання комісії</span><br><b>${esc(moment.q)}</b><p>${esc(moment.a)}</p><p><b>рядок ${lineIdx + 1}</b>: <code class="refcode">${esc(shortCode(model.textLines[lineIdx].trim()))}</code></p></div>`;
+        }
         if (note) body += sec(`Рядок ${lineIdx + 1}`, `<p>${note.n}</p>${note.y ? `<div class="why"><span class="lbl">Чому так</span><br>${note.y}</div>` : ""}`);
         body += blockDeep(model, b);
         body += sec("Файл", fileBody(model));
@@ -471,7 +641,7 @@
         }
         setTimeout(() => {
             scrollToLine(li, true);
-            if (block) showBlockPopup(model, block, li);
+            if (block) showBlockPopup(model, block, li, opts.moment);
         }, 30);
     }
 
@@ -660,6 +830,8 @@
     }
 
     window.GuideUI = {
+        openMoment,
+        momentLine,
         xref,
         autoLink,
         checkDeep,
