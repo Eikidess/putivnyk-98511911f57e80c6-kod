@@ -356,6 +356,25 @@
         if (line >= 0) openCode(m.file, null, { line, moment: m });
     }
 
+    function algosOf(model, b) {
+        return (G.algos || []).filter((a) => {
+            if (a.file !== model.file) return false;
+            const line = momentLine(G.moments[a.mi]);
+            return line >= b.start && line <= b.end;
+        });
+    }
+
+    function algoHtml(model, b) {
+        return algosOf(model, b).map((a) => `<div class="algo"><span class="lbl">Алгоритм ${esc(a.id)}${a.doc ? ` · формула ${esc(a.doc)}` : ""}</span>
+            <h4>${esc(a.title)}</h4>
+            <div class="algo-formula">${esc(a.formula)}</div>
+            <p><b>Навіщо:</b> ${esc(a.why)}</p>
+            <p><b>Як працює:</b> ${esc(a.how)}</p>
+            ${a.derive ? `<p><b>Звідки формула:</b> ${esc(a.derive)}</p>` : ""}
+            ${a.note ? `<p><b>Зверніть увагу:</b> ${esc(a.note)}</p>` : ""}
+            <p><small>У коді сайту позначено коментарем «АЛГОРИТМ ${esc(a.id)}».</small></p></div>`).join("");
+    }
+
     function momentsOf(model, b) {
         return (G.moments || []).map((m, i) => ({ m, i })).filter((x) => x.m.file === model.file && momentLine(x.m) >= b.start && momentLine(x.m) <= b.end);
     }
@@ -557,6 +576,7 @@
         if (moment) {
             body += `<div class="moment"><span class="lbl">Запитання комісії</span><br><b>${esc(moment.q)}</b><p>${esc(moment.a)}</p><p><b>рядок ${lineIdx + 1}</b>: <code class="refcode">${esc(shortCode(model.textLines[lineIdx].trim()))}</code></p></div>`;
         }
+        body += algoHtml(model, b);
         if (note) body += sec(`Рядок ${lineIdx + 1}`, `<p>${note.n}</p>${note.y ? `<div class="why"><span class="lbl">Чому так</span><br>${note.y}</div>` : ""}`);
         body += blockDeep(model, b);
         body += sec("Файл", fileBody(model));

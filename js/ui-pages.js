@@ -463,8 +463,22 @@
         finder: ["Пошук прізвища", "index.html"],
         theme: ["Перемикач теми", "*"],
         nav: ["Шапка й меню", "*"],
-        phone: ["Підлаштування під телефон", "*"]
+        phone: ["Підлаштування під телефон", "*"],
+        algoS: ["Алгоритми пошуку", "index.html"],
+        algoM: ["Алгоритми карти", "map.html"],
+        algoH: ["Алгоритми «Історії»", "history.html"],
+        algoC: ["Алгоритми «Порівняння»", "compare.html"],
+        algoX: ["Спільні алгоритми й перевірка бази", "*"]
     };
+
+    function algosPanel() {
+        const groups = Object.keys(MOMENT_GROUPS).filter((g) => /^algo/.test(g));
+        const body = `<div class="ex-sec"><p>Усі алгоритми й формули сайту. У коді вони позначені коментарями «АЛГОРИТМ А…» (знайдіть пошуком за цим словом). Натисніть назву — відкрию рядок із повним поясненням.</p></div>` + groups.map((g) => {
+            const list = (G.algos || []).filter((a) => a.grp === g);
+            return `<div class="ex-sec"><h4>${esc(MOMENT_GROUPS[g][0])}</h4><ul class="kwlist">${list.map((a) => `<li><a class="xref" href="#" data-moment="${a.mi}">${esc(a.id)}${a.doc ? " " + esc(a.doc) : ""} · ${esc(a.title)} ↗</a><br><small class="algo-mini">${esc(a.formula)}</small></li>`).join("")}</ul></div>`;
+        }).join("");
+        window.GuideUI.panel("Усі алгоритми й формули", "Де в коді, навіщо і звідки виведені", body, []);
+    }
 
     function momentOnPage(g, page) {
         const d = MOMENT_GROUPS[g];
@@ -482,12 +496,13 @@
     function renderMomentBar() {
         const bar = $("#momentBar");
         if (!bar) return;
-        const groups = Object.keys(MOMENT_GROUPS).filter((g) => momentOnPage(g, site.page) && (G.moments || []).some((m) => m.g === g));
+        const groups = Object.keys(MOMENT_GROUPS).filter((g) => !/^algo/.test(g) && momentOnPage(g, site.page) && (G.moments || []).some((m) => m.g === g));
+        const algoGroups = Object.keys(MOMENT_GROUPS).filter((g) => /^algo/.test(g) && momentOnPage(g, site.page) && (G.moments || []).some((m) => m.g === g));
         const quick = (g) => (G.moments || []).map((m, i) => ({ m, i })).filter((x) => x.m.g === g).slice(0, 7);
         bar.innerHTML = `<span class="mb-title">Комісія може спитати «де в коді …?»</span>` + groups.map((g) => {
             const q = g === "map" || g === "sufmap" ? quick(g).map((x) => `<a class="mchip" href="#" data-moment="${x.i}" title="${esc(x.m.q)}">${esc(x.m.short)}</a>`).join("") : "";
             return `<span class="mgroup"><button class="mchip all" data-mgroup="${g}">❓ ${esc(MOMENT_GROUPS[g][0])}</button>${q}</span>`;
-        }).join("");
+        }).join("") + algoGroups.map((g) => `<span class="mgroup"><button class="mchip all alg" data-mgroup="${g}">📐 ${esc(MOMENT_GROUPS[g][0])}</button></span>`).join("") + `<span class="mgroup"><button class="mchip all alg" data-algos="1">📐 Усі алгоритми й формули</button></span>`;
     }
 
     function buildPage() {
@@ -675,6 +690,7 @@
             <iframe id="siteFrame" title="Прев'ю сайту"></iframe>`;
 
         $("#momentBar").addEventListener("click", (e) => {
+            if (e.target.closest("[data-algos]")) { algosPanel(); return; }
             const b = e.target.closest("[data-mgroup]");
             if (b) momentsPanel(b.dataset.mgroup);
         });
