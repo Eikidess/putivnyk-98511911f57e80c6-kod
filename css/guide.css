@@ -849,3 +849,9 @@ body.voice-open .voice-btn { background: #ea580c; border-color: #ea580c; }
 .ans-analogy { font-style: italic; }
 .ans-why { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 6px; }
 .ans-why summary { cursor: pointer; font-weight: 700; color: #16a34a; }
+.voice-ai { font-size: 12px; white-space: nowrap; }
+.voice-ai.on { color: #16a34a; font-weight: 700; }
+.voice-ai.off { color: var(--muted); }
+.ans-loading { color: var(--muted); font-style: italic; }
+.ans-gen-text p { margin: 6px 0 0; }
+.ans-gen:empty { display: none; }

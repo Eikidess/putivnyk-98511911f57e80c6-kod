@@ -574,7 +574,7 @@
         const note = lineIdx !== null ? model.notes[lineIdx] : null;
         let body = "";
         if (answer) {
-            body += answer;
+            body += typeof answer === "function" ? answer() : answer;
         } else if (moment) {
             body += `<div class="moment"><span class="lbl">Запитання комісії</span><br><b>${esc(moment.q)}</b><p>${esc(moment.a)}</p><p><b>рядок ${lineIdx + 1}</b>: <code class="refcode">${esc(shortCode(model.textLines[lineIdx].trim()))}</code></p></div>`;
         }

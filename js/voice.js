@@ -376,7 +376,7 @@
                 <button type="button" id="voiceGo" class="voice-go">Знайти</button>
                 <button type="button" id="voiceClose" class="voice-close" aria-label="Закрити">✕</button>
             </div>
-            <div class="voice-meta"><div id="voiceStatus" class="voice-status" role="status"></div><button type="button" id="voiceMore" class="voice-more" hidden>Інші варіанти ▾</button></div>
+            <div class="voice-meta"><div id="voiceStatus" class="voice-status" role="status"></div><span id="voiceAI" class="voice-ai"></span><button type="button" id="voiceMore" class="voice-more" hidden>Інші варіанти ▾</button></div>
             <div id="voiceList" class="voice-list"></div>`;
         document.body.appendChild(bar);
         $("#voiceMic").addEventListener("click", () => (listening ? stopListening() : startListening()));
@@ -391,6 +391,17 @@
             if (b) choose(Number(b.dataset.vr));
         });
         return bar;
+    }
+
+    /* Чи запущено локального помічника (для відповідей, яких немає в довіднику). */
+    function refreshAI() {
+        window.GuideAnswer.pingHelper(true).then((ok) => {
+            const el = $("#voiceAI");
+            if (!el) return;
+            el.textContent = ok ? "✨ помічник підключено" : "помічник вимкнено";
+            el.className = "voice-ai " + (ok ? "on" : "off");
+            el.title = ok ? "Якщо готового пояснення немає, відповідь складе помічник." : "Запустіть «Помічник Путівника» на цьому комп'ютері, щоб на нові запитання відповідь складалась автоматично.";
+        });
     }
 
     function setCollapsed(on) {
@@ -440,19 +451,13 @@
         lastText = text;
         results = search(text, alts);
         current = -1;
-        if (!results.length && !results.lines.length) {
-            renderList();
-            setCollapsed(false);
-            status(`Нічого не знайшла за запитом «${text}». Скажіть інакше — наприклад, назвіть елемент сайту чи номер алгоритму.`, "warn");
-            return;
-        }
         current = results.length ? 0 : -1;
         renderList();
         const ans = answer(0);
         const ms = Math.max(1, Math.round(performance.now() - t0));
         const weak = !results.length || results[0].conf < 0.2;
-        status(`Відповідь складено за ${ms} мс: джерел — ${ans.sources.length}, місць у коді — ${ans.locs.length}.${weak ? " Збіг слабкий — перевірте обґрунтування." : ""} Інші джерела — нижче.`, weak ? "warn" : "ok");
-        setCollapsed(true);
+        status(`Відповідь складено за ${ms} мс: джерел — ${ans.sources.length}, місць у коді — ${ans.locs.length}.${weak ? " Збіг слабкий — перевірте обґрунтування й відповідь помічника." : ""}`, weak ? "warn" : "ok");
+        setCollapsed(results.length > 0);
     }
 
     function preview(text) {
@@ -528,6 +533,7 @@
         bar.hidden = false;
         document.body.classList.add("voice-open");
         build();
+        refreshAI();
         if (!results.length) status(getSR() ? "Натисніть 🎤 і скажіть запитання, або введіть його вручну." : "Введіть запитання й натисніть Enter (голосовий ввід є лише в Chrome та Edge).");
         if (listen) startListening(); else $("#voiceText").focus();
     }

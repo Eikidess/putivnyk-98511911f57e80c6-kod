@@ -221,15 +221,118 @@
         </details>`;
 
         const ms = Math.max(1, Math.round(performance.now() - t0));
+        const isWeak = !main || main.conf < 0.3 || chosen.length === 0;
+
+        /* Контекст для помічника: що знайшлося за запитанням (пояснення + фрагменти коду з номерами рядків). */
+        const buildContext = () => {
+            const out = [];
+            const notes = chosen.map((c) => "- " + c.sent);
+            if (notes.length) out.push("Пояснення з довідника:\n" + notes.join("\n"));
+            const snippets = locs.map((l) => {
+                const model = Core.fileModel(l.file);
+                const from = Math.max(0, l.li - 3);
+                const to = Math.min(model.textLines.length - 1, l.li + 10);
+                const lines = [];
+                for (let i = from; i <= to; i++) lines.push(`${i + 1}: ${model.textLines[i].replace(/\s+$/, "").slice(0, 150)}`);
+                return `### ${l.file}:${l.li + 1}${l.block ? " (блок: " + l.block + ")" : ""}\n${lines.join("\n")}`;
+            });
+            if (snippets.length) out.push("Знайдені місця в коді (номер рядка: код):\n" + snippets.join("\n\n"));
+            else out.push("Місць у коді за запитанням не знайдено. Файли проєкту: " + Object.keys(G.files).filter((f) => /\.(html|css|js)$/.test(f) && !f.startsWith("data/")).join(", "));
+            return out.join("\n\n").slice(0, 9000);
+        };
         const render = (active) => `<div class="answer">
             <span class="lbl">Ваше запитання</span><br><b>${esc(question)}</b>
             <h5>Відповідь</h5>${weak}
             <p>${lead.join(" ")} ${body}</p>${analogy}${formula}
+            <div class="ans-gen" data-gen>${genHtml(ans)}</div>
             ${locs.length ? `<h5>Де в коді</h5><ul class="ans-locs">${locs.map((l, i) => `<li${i === active ? ' class="on"' : ""}><button type="button" class="jump" data-ans-loc="${i}">${esc(l.file)}:${l.li + 1}</button> <code>${esc(l.code)}</code>${l.comment ? ` — ${esc(l.comment)}` : ""}${l.block ? `<br><small>блок: ${esc(l.block)} · ${esc(l.how)}</small>` : ""}</li>`).join("")}</ul>` : ""}
             ${why}
         </div>`;
 
-        return { render, locs, sources, chosen: chosen.length, ms, intent };
+        const ans = { question, render, locs, sources, chosen: chosen.length, ms, intent, weak: isWeak, context: buildContext, gen: { state: "idle" } };
+        return ans;
+    }
+
+    /* ---------- помічник (локальна програма на цьому комп'ютері) ---------- */
+
+    const helper = { ok: null, at: 0, backend: "", pending: null };
+    const helperUrl = () => {
+        let u = "";
+        try { u = localStorage.getItem("guide-helper-url") || ""; } catch (e) { /* ігноруємо */ }
+        return (u || "http://127.0.0.1:8787").replace(/\/$/, "");
+    };
+
+    function pingHelper(force) {
+        if (!force && helper.ok !== null && Date.now() - helper.at < 15000) return Promise.resolve(helper.ok);
+        if (helper.pending) return helper.pending;
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), 1500);
+        helper.pending = fetch(helperUrl() + "/ping", { signal: ctl.signal })
+            .then((r) => r.json())
+            .then((d) => { helper.ok = !!(d && d.ok && d.backend !== "none"); helper.backend = d && d.backend; })
+            .catch(() => { helper.ok = false; })
+            .then(() => { clearTimeout(timer); helper.at = Date.now(); helper.pending = null; return helper.ok; });
+        return helper.pending;
+    }
+
+    function refOrCode(c) {
+        const m = /^([\w./-]+\.(?:js|css|html)):(\d+)/.exec(c);
+        if (m && G.files[m[1]]) return `<button type="button" class="jump" data-ans-ref="${esc(m[1])}|${m[2]}">${esc(c)}</button>`;
+        return `<code>${esc(c)}</code>`;
+    }
+
+    function fmt(text) {
+        return String(text || "").trim().split(/\n{2,}/).map((para) => "<p>" + para.split(/(`[^`\n]+`)/).map((seg) => {
+            if (seg.length > 2 && seg.charAt(0) === "`" && seg.slice(-1) === "`") return refOrCode(seg.slice(1, -1));
+            return esc(seg).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>");
+        }).join("") + "</p>").join("");
+    }
+
+    function genHtml(ans) {
+        const g = ans.gen;
+        if (g.state === "loading") return `<p class="ans-loading">⏳ Складаю відповідь за вашим запитанням…</p>`;
+        if (g.state === "done") return `<h5>Згенерована відповідь</h5><div class="ans-gen-text">${g.html}</div><p><small>Складено автоматично за знайденими поясненнями й фрагментами коду${g.ms ? " за " + (g.ms / 1000).toFixed(1) + " с" : ""}. Перевіряйте за самим кодом.</small></p>`;
+        if (g.state === "error") return `<p class="ans-warn">${esc(g.msg)}</p><button type="button" class="jump" data-ans-gen>Спробувати ще раз</button>`;
+        if (helper.ok) return `<button type="button" class="jump" data-ans-gen>✨ Згенерувати відповідь</button> <small>(помічник на цьому комп'ютері)</small>`;
+        if (ans.weak) return `<p class="ans-warn">Готового пояснення на це немає. Запустіть «Помічник Путівника» на цьому комп'ютері — і відповідь складатиметься автоматично.</p>`;
+        return "";
+    }
+
+    function paintGen(ans) {
+        const el = document.querySelector("#explain .ans-gen");
+        if (el && current === ans) el.innerHTML = genHtml(ans);
+    }
+
+    async function askHelper(ans) {
+        ans.gen = { state: "loading" };
+        paintGen(ans);
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), 65000);
+        try {
+            const r = await fetch(helperUrl() + "/ask", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ question: ans.question, context: ans.context() }),
+                signal: ctl.signal
+            });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(d.message || "Помилка помічника (" + r.status + ").");
+            ans.gen = { state: "done", html: fmt(d.answer), ms: d.ms };
+        } catch (e) {
+            const msg = e.name === "AbortError" ? "Помічник не відповів вчасно." : e instanceof TypeError ? "Помічник не запущено на цьому комп'ютері." : e.message;
+            ans.gen = { state: "error", msg };
+            helper.ok = e instanceof TypeError ? false : helper.ok;
+        }
+        clearTimeout(timer);
+        paintGen(ans);
+    }
+
+    function autoAsk(ans) {
+        pingHelper().then((ok) => {
+            if (current !== ans) return;
+            if (ok && ans.weak && ans.gen.state === "idle") askHelper(ans);
+            else paintGen(ans);
+        });
     }
 
     /* Клік по місцю в коді в відповіді: переходимо туди, зберігаючи відповідь угорі підказки. */
@@ -238,18 +341,27 @@
         current = ans;
         const UI = window.GuideUI;
         const loc = ans.locs[idx || 0];
+        if (ans.gen.state === "idle") autoAsk(ans);
         if (!loc) {
             window.GuideApp.showTab("code");
             UI.panel("Відповідь на запитання", "Складена з пояснень Путівника", ans.render(-1), []);
             return;
         }
-        UI.openCode(loc.file, null, { line: loc.li, answer: ans.render(idx || 0) });
+        UI.openCode(loc.file, null, { line: loc.li, answer: () => ans.render(idx || 0) });
     }
 
     document.addEventListener("click", (e) => {
         const b = e.target.closest("[data-ans-loc]");
-        if (b && current) { e.preventDefault(); show(current, Number(b.dataset.ansLoc)); }
+        if (b && current) { e.preventDefault(); show(current, Number(b.dataset.ansLoc)); return; }
+        const g = e.target.closest("[data-ans-gen]");
+        if (g && current) { e.preventDefault(); askHelper(current); return; }
+        const r = e.target.closest("[data-ans-ref]");
+        if (r && current) {
+            e.preventDefault();
+            const [file, line] = r.dataset.ansRef.split("|");
+            window.GuideUI.openCode(file, null, { line: Math.max(0, Number(line) - 1), answer: () => current.render(-1) });
+        }
     });
 
-    window.GuideAnswer = { compose, show, detectIntent };
+    window.GuideAnswer = { compose, show, detectIntent, pingHelper, fmt, _helper: helper };
 })();
