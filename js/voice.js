@@ -20,7 +20,7 @@
         "бути або але то так ось тут там його її їх він вона вони ми ви я ж би б ще вже тільки дуже також будь ласка скажіть розкажіть поясніть покажіть покажи розкажи " +
         "поясни скажи відкрийте відкрий знайдіть знайди код коді коду рядок рядку файл файлі програма програмі комісія питання запитання відповідь " +
         "працює працюють робить роблять означає означають написано записано саме такий така таке такі якщо від по при за із зі над під між через без " +
-        "хочу хотіла хотів дізнатись дізнатися цікаво питає питаю запитую відбувається відбувається").split(" "));
+        "хочу хотіла хотів дізнатись дізнатися цікаво питає питаю запитую відбувається навіщо потрібен потрібна потрібне потрібні потрібно використовується використано").split(" "));
 
     function stem(w) {
         if (/^\d+$/.test(w)) return w;
@@ -61,7 +61,10 @@
         ["суфікс", "суфікси", "суфіксу", "закінчення", "suffix"],
         ["показник", "показники", "лічильник", "kpi", "число", "числа"],
         ["випадковий", "випадкова", "випадкове", "random", "рандом"],
-        ["навігація", "меню", "шапка", "nav", "header"]
+        ["навігація", "меню", "шапка", "nav", "header"],
+        ["максимум", "максимальне", "максимальна", "максимального", "найбільше", "найбільша", "найбільшу", "найбільшої", "найбільшим", "макс", "max"],
+        ["мінімум", "мінімальне", "мінімальна", "найменше", "найменша", "найменшу", "найменшої", "мін", "min"],
+        ["носій", "носії", "носіїв", "носіями", "носіям", "carriers", "count"]
     ];
     const conceptPrefixes = [];
     CONCEPTS.forEach((group, gi) => group.forEach((w) => {
@@ -81,7 +84,7 @@
 
     /* Слова запиту: основа слова + група за змістом (якщо є). */
     function tokens(text) {
-        return words(text).filter((w) => w.length > 1 && !STOP.has(w)).map((w) => ({ s: stem(w), c: conceptOf(w) }));
+        return words(text).filter((w) => w.length > 1 && !STOP.has(w)).map((w) => ({ s: stem(w), c: conceptOf(w), w }));
     }
 
     /* Числівники для «алгоритм сім», «формула два три». */
@@ -148,6 +151,34 @@
         docs.push(doc);
     }
 
+    /* Кожен рядок коду теж стає джерелом: його пояснення (як у вкладці «Код») + сам код. Це дозволяє знаходити місце для нових запитань. */
+    const identIndex = new Map();
+
+    function addLineDocs() {
+        const Core = window.GuideCore;
+        const Short = window.GuideShort;
+        Object.keys(G.files).forEach((file) => {
+            if (!/\.(html|css|js)$/.test(file) || file.startsWith("data/")) return;
+            const model = Core.fileModel(file);
+            model.textLines.forEach((raw, li) => {
+                const code = raw.trim();
+                if (code.length < 6 || !/[\p{L}]{3}/u.test(code)) return;
+                const decl = /^(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z_$][\w$]{2,})/.exec(code);
+                if (decl && file.endsWith(".js")) {
+                    const key = decl[1].toLowerCase();
+                    if (!identIndex.has(key)) identIndex.set(key, []);
+                    identIndex.get(key).push({ file, li, name: decl[1] });
+                }
+                const own = /(?:\/\/|\/\*|<!--)\s*(.*?)\s*(?:\*\/|-->)?$/.exec(code);
+                let cm = "";
+                try { cm = Short.comment(model, li) || ""; } catch (e) { cm = ""; }
+                const note = model.notes && model.notes[li] ? plain(model.notes[li].n) : "";
+                addDoc({ kind: "line", bonus: 0.8, file, li, title: code.slice(0, 110), sub: file + ":" + (li + 1), comment: cm || (own ? own[1] : "") },
+                    [[cm, 3], [own ? own[1] : "", 3], [note, 2], [code, 1.5]]);
+            });
+        });
+    }
+
     function build() {
         if (docs) return;
         docs = [];
@@ -173,6 +204,8 @@
             (d.ask || []).forEach((qa) => addDoc({ kind: "ask", bonus: 0.92, file, d, q: qa[0], a: qa[1], title: plain(qa[0]), sub: file + " · " + at.slice(0, 40) },
                 [[qa[0], 3], [qa[1], 1], [at, 1], [fileTokens(file), 0.7]]));
         }));
+
+        addLineDocs();
 
         index = new Map();
         docs.forEach((doc, id) => doc.bag.forEach((w, s) => {
@@ -242,6 +275,8 @@
 
         const score = new Map();
         const hit3 = new Map();
+        const cnt = new Map();
+        let known = 0;
         let maxPossible = 0;
         queryWords.forEach(([t, qw]) => {
             const s = t.s;
@@ -259,7 +294,11 @@
                 });
             });
             maxPossible += top * 3 * qw;
-            best.forEach((val, id) => score.set(id, (score.get(id) || 0) + val * qw));
+            if (qw === 1) known++;
+            best.forEach((val, id) => {
+                score.set(id, (score.get(id) || 0) + val * qw);
+                if (qw === 1) cnt.set(id, (cnt.get(id) || 0) + 1);
+            });
         });
 
         const ranked = [];
@@ -269,10 +308,20 @@
             queryWords.forEach(([t]) => { if (hit3.has(id + ":" + t.s)) matched++; });
             const precision = doc.q3 ? Math.min(1, matched / Math.min(doc.q3, 6)) : 0;
             const lenPenalty = 1 / (1 + 0.12 * Math.log(1 + doc.len / 25));
-            ranked.push({ doc, conf: Math.min(1, (val / (maxPossible || 1)) * doc.bonus * lenPenalty * (0.8 + 0.4 * precision)) });
+            const coverage = (cnt.get(id) || 0) / Math.max(1, known);
+            ranked.push({ doc, id, conf: Math.min(1, (val / (maxPossible || 1)) * doc.bonus * lenPenalty * (0.8 + 0.4 * precision) * (0.55 + 0.6 * coverage)) });
         });
         ranked.sort((a, b) => b.conf - a.conf);
-        ranked.forEach((r) => { if (out.length < 6) push(r); });
+        const need = Math.min(2, known);
+        const lineHits = [];
+        ranked.forEach((r) => {
+            if (r.doc.kind === "line") {
+                if (lineHits.length < 8 && (cnt.get(r.id) || 0) >= need) lineHits.push(r);
+            } else if (out.length < 6) push(r);
+        });
+        out.lines = lineHits;
+        out.tokens = queryWords.map((x) => x[0]);
+        out.idents = identHits(text);
         return out;
     }
 
@@ -311,6 +360,7 @@
     let rec = null;
     let listening = false;
     let results = [];
+    let lastText = "";
     let current = -1;
 
     function ui() {
@@ -368,11 +418,18 @@
         }).join("");
     }
 
+    /* Складає відповідь на запитання, спираючись на вибране джерело (i), і показує її разом із кодом. */
+    function answer(i) {
+        const ans = window.GuideAnswer.compose(lastText, results, i);
+        window.GuideAnswer.show(ans, 0);
+        return ans;
+    }
+
     function choose(i) {
         if (!results[i]) return;
         current = i;
         renderList();
-        openResult(results[i]);
+        answer(i);
     }
 
     /* Основний шлях: рядок запитання → найкращий збіг відкривається одразу. */
@@ -380,25 +437,22 @@
         text = String(text || "").trim();
         if (!text) { status("Скажіть або введіть запитання.", "warn"); return; }
         const t0 = performance.now();
+        lastText = text;
         results = search(text, alts);
-        const ms = Math.max(1, Math.round(performance.now() - t0));
         current = -1;
-        if (!results.length) {
+        if (!results.length && !results.lines.length) {
             renderList();
             setCollapsed(false);
             status(`Нічого не знайшла за запитом «${text}». Скажіть інакше — наприклад, назвіть елемент сайту чи номер алгоритму.`, "warn");
             return;
         }
-        const top = results[0];
-        if (top.conf >= 0.2) {
-            status(`Знайдено за ${ms} мс. Якщо відкрилося не те — оберіть інший варіант.`, "ok");
-            choose(0);
-            setCollapsed(true);
-        } else {
-            renderList();
-            setCollapsed(false);
-            status("Не впевнена, що саме це мали на увазі. Оберіть підходящий варіант нижче.", "warn");
-        }
+        current = results.length ? 0 : -1;
+        renderList();
+        const ans = answer(0);
+        const ms = Math.max(1, Math.round(performance.now() - t0));
+        const weak = !results.length || results[0].conf < 0.2;
+        status(`Відповідь складено за ${ms} мс: джерел — ${ans.sources.length}, місць у коді — ${ans.locs.length}.${weak ? " Збіг слабкий — перевірте обґрунтування." : ""} Інші джерела — нижче.`, weak ? "warn" : "ok");
+        setCollapsed(true);
     }
 
     function preview(text) {
@@ -512,10 +566,32 @@
                 if (bar && !bar.hidden && bar.contains(document.activeElement)) closeBar();
             }
         });
-        setTimeout(() => { try { build(); } catch (e) { /* індекс збереться при першому запиті */ } }, 1500);
+        const warm = () => { try { build(); } catch (e) { /* індекс збереться при першому запиті */ } };
+        if (window.requestIdleCallback) window.requestIdleCallback(warm, { timeout: 5000 });
+        else setTimeout(warm, 1500);
     }
 
-    window.GuideVoice = { search, run, openBar, closeBar, build, directRefs, _docs: () => docs };
+    /* Назви змінних і функцій у запитанні («що таке heatColor») → їхнє оголошення в коді. */
+    function identHits(text) {
+        const hits = [];
+        String(text || "").split(/[^\p{L}\p{N}_$]+/u).forEach((w) => {
+            const list = identIndex.get(w.toLowerCase());
+            if (list && w.length >= 4) list.forEach((h) => { if (hits.length < 3) hits.push(h); });
+        });
+        return hits;
+    }
+
+    /* Для модуля відповідей: вага слова та збіги слів запиту з джерелом. */
+    function idfOf(s, c) {
+        const a = index && index.get(s);
+        const b = c && index && index.get(c);
+        return Math.max(a ? a.idf : 0, b ? b.idf * 0.9 : 0) || 1;
+    }
+    function matchedWords(doc, toks) {
+        return toks.filter((t) => doc.bag.has(t.s) || (t.c && doc.bag.has(t.c))).map((t) => t.w);
+    }
+
+    window.GuideVoice = { search, run, openBar, closeBar, build, directRefs, tokens, idfOf, matchedWords, plain, _docs: () => docs };
 
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
     else init();

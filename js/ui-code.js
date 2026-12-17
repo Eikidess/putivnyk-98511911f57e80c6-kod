@@ -570,10 +570,12 @@
         });
     }
 
-    function showBlockPopup(model, b, lineIdx, moment) {
+    function showBlockPopup(model, b, lineIdx, moment, answer) {
         const note = lineIdx !== null ? model.notes[lineIdx] : null;
         let body = "";
-        if (moment) {
+        if (answer) {
+            body += answer;
+        } else if (moment) {
             body += `<div class="moment"><span class="lbl">Запитання комісії</span><br><b>${esc(moment.q)}</b><p>${esc(moment.a)}</p><p><b>рядок ${lineIdx + 1}</b>: <code class="refcode">${esc(shortCode(model.textLines[lineIdx].trim()))}</code></p></div>`;
         }
         body += algoHtml(model, b);
@@ -661,7 +663,7 @@
         }
         setTimeout(() => {
             scrollToLine(li, true);
-            if (block) showBlockPopup(model, block, li, opts.moment);
+            if (block) showBlockPopup(model, block, li, opts.moment, opts.answer);
         }, 30);
     }
 

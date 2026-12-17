@@ -834,3 +834,18 @@ body.voice-open .voice-btn { background: #ea580c; border-color: #ea580c; }
 .voice-meta { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
 .voice-more { border: 0; background: none; color: #ea580c; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; padding: 4px 2px; }
 .voice.collapsed .voice-list { display: none; }
+
+/* ---------- відповідь на запитання ---------- */
+.answer { border-left: 3px solid #16a34a; padding: 8px 12px; border-radius: 6px; background: color-mix(in srgb, #16a34a 9%, transparent); margin-bottom: 10px; }
+.answer .lbl { font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #16a34a; }
+.answer h5 { margin: 12px 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #16a34a; }
+.answer p { margin: 6px 0 0; }
+.answer ul { margin: 4px 0 0; padding-left: 18px; }
+.answer li { margin: 4px 0; }
+.ans-locs { list-style: none; padding-left: 0 !important; }
+.ans-locs li { padding: 4px 8px; border-radius: 8px; border: 1px solid transparent; }
+.ans-locs li.on { border-color: #16a34a; background: color-mix(in srgb, #16a34a 12%, transparent); }
+.ans-warn { color: #ea580c; font-weight: 700; }
+.ans-analogy { font-style: italic; }
+.ans-why { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 6px; }
+.ans-why summary { cursor: pointer; font-weight: 700; color: #16a34a; }
