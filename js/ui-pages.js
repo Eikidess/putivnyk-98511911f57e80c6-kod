@@ -468,12 +468,12 @@
         algoM: ["Алгоритми карти", "map.html"],
         algoH: ["Алгоритми «Історії»", "history.html"],
         algoC: ["Алгоритми «Порівняння»", "compare.html"],
-        algoX: ["Спільні алгоритми й перевірка бази", "*"]
+        algoX: ["Спільні алгоритми й перевірка даних", "*"]
     };
 
     function algosPanel() {
         const groups = Object.keys(MOMENT_GROUPS).filter((g) => /^algo/.test(g));
-        const body = `<div class="ex-sec"><p>Усі алгоритми й формули сайту. У коді вони позначені коментарями «АЛГОРИТМ А…» (знайдіть пошуком за цим словом). Натисніть назву — відкрию рядок із повним поясненням.</p></div>` + groups.map((g) => {
+        const body = `<div class="ex-sec"><p>Усі алгоритми й формули сайту. У коді вони позначені коментарями «Алгоритм …» і «Формула (2.x)» (знайдіть пошуком за цим словом). Натисніть назву — відкрию рядок із повним поясненням.</p></div>` + groups.map((g) => {
             const list = (G.algos || []).filter((a) => a.grp === g);
             return `<div class="ex-sec"><h4>${esc(MOMENT_GROUPS[g][0])}</h4><ul class="kwlist">${list.map((a) => `<li><a class="xref" href="#" data-moment="${a.mi}">${esc(a.id)}${a.doc ? " " + esc(a.doc) : ""} · ${esc(a.title)} ↗</a><br><small class="algo-mini">${esc(a.formula)}</small></li>`).join("")}</ul></div>`;
         }).join("");
