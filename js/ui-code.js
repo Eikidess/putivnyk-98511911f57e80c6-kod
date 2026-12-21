@@ -894,6 +894,9 @@
     window.GuideUI = {
         openMoment,
         momentLine,
+        sayFor,
+        tellList,
+        fileKind,
         xref,
         autoLink,
         checkDeep,

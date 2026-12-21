@@ -441,6 +441,37 @@
             } catch (err) { /* ігноруємо */ }
         }
         setInterval(function () { document.querySelectorAll("iframe").forEach(hook); }, 400);
+
+        /* що зараз у середині екрана: повідомляє путівнику групи запитань для бокової панелі */
+        var LOW = { reveal: 1, phone: 1, nav: 1, theme: 1, stepnav: 1 };
+        var lastView = "";
+        function reportView() {
+            var sels = window.__momentSels || [];
+            var vh = window.innerHeight, top = vh * 0.2, bot = vh * 0.8;
+            var best = {};
+            sels.forEach(function (s) {
+                var els;
+                try { els = document.querySelectorAll(s.sel); } catch (e) { return; }
+                for (var i = 0; i < els.length; i++) {
+                    var r = els[i].getBoundingClientRect();
+                    if (r.width < 40 || r.height < 20) continue;
+                    var ov = Math.min(r.bottom, bot) - Math.max(r.top, top);
+                    if (ov <= 0) continue;
+                    if (LOW[s.g]) continue;
+                    var val = ov * (0.5 + 0.5 * ov / Math.max(r.height, 1));
+                    if (!best[s.g] || val > best[s.g]) best[s.g] = val;
+                }
+            });
+            var gs = Object.keys(best).sort(function (a, b) { return best[b] - best[a]; });
+            var sig = gs.join(",");
+            if (sig === lastView) return;
+            lastView = sig;
+            parent.postMessage({ type: "viewing", gs: gs }, "*");
+        }
+        window.addEventListener("scroll", reportView, true);
+        window.addEventListener("resize", reportView);
+        setInterval(reportView, 700);
+        setTimeout(reportView, 400);
     }
 
     /* ---------- запитання комісії «де в коді …?» ---------- */
@@ -514,6 +545,41 @@
         }).join("") + algoGroups.map((g) => `<span class="mgroup"><button class="mchip all alg" data-mgroup="${g}">📐 ${esc(MOMENT_GROUPS[g][0])}</button></span>`).join("") + `<span class="mgroup"><button class="mchip all alg" data-algos="1">📐 Усі алгоритми й формули</button></span>`;
     }
 
+    /* ---------- бокова панель: запитання до того, що зараз на екрані ---------- */
+
+    const ALGO_OF_PAGE = { "index.html": "algoS", "map.html": "algoM", "history.html": "algoH", "compare.html": "algoC" };
+
+    function sideItem(x, open) {
+        const m = x.m;
+        const tell = window.GuideUI.tellList(m);
+        const k = window.GuideUI.fileKind(m.file);
+        return `<details class="sq"${open ? " open" : ""}><summary>${esc(m.q)} <span class="ftag ${k[1]}">${k[0]}</span></summary>
+            <div class="sq-body"><p class="sq-say">${esc(window.GuideUI.sayFor(m))}</p>
+            ${tell.length ? `<ul class="sq-tell">${tell.map((z) => `<li>${esc(z)}</li>`).join("")}</ul>` : ""}
+            <button class="jump" data-moment="${x.i}">Показати код і відповідь ↗</button></div></details>`;
+    }
+
+    function renderSideQ(gs) {
+        const box = $("#sideQ");
+        if (!box) return;
+        const groups = (gs || []).filter((g) => MOMENT_GROUPS[g] && (G.moments || []).some((m) => m.g === g));
+        const algo = ALGO_OF_PAGE[site.page];
+        const algoBtn = algo ? `<button class="jump sq-algo" data-mgroup="${algo}">📐 Формули й алгоритми цієї сторінки</button>` : "";
+        if (!groups.length) {
+            box.innerHTML = `<div class="sq-title">Питання комісії поруч із екраном</div><p class="sq-hint">Прокручуйте сторінку: тут з'являтимуться запитання до того блока, який зараз посередині екрана.</p>${algoBtn}`;
+            return;
+        }
+        const list = (g) => (G.moments || []).map((m, i) => ({ m, i })).filter((x) => x.m.g === g);
+        const main = groups[0];
+        let html = `<div class="sq-title">Зараз на екрані</div><h3 class="sq-group">${esc(MOMENT_GROUPS[main][0])}</h3>`
+            + list(main).map((x, i) => sideItem(x, i === 0)).join("");
+        groups.slice(1, 3).forEach((g) => {
+            html += `<details class="sq-more"><summary>Також поруч: ${esc(MOMENT_GROUPS[g][0])} (${list(g).length})</summary>${list(g).map((x) => sideItem(x, false)).join("")}</details>`;
+        });
+        box.innerHTML = html + algoBtn;
+        box.scrollTop = 0;
+    }
+
     function buildPage() {
         let html = G.files[site.page];
         html = html.replace(/<link rel="stylesheet" href="([^"]+)">/g, (m, href) => `<style data-src="${href}">${cssFor(href)}</style>`);
@@ -526,6 +592,7 @@
     }
 
     function loadSite() {
+        renderSideQ([]);
         $("#siteFrame").srcdoc = buildPage();
         renderMomentBar();
         document.querySelectorAll("#sitePages .chip").forEach((b) => b.classList.toggle("active", b.dataset.page === site.page));
@@ -693,10 +760,12 @@
                 <div class="chips" id="sitePages" style="margin:0">${PAGES.map((p) => `<button class="chip" data-page="${p.file}">${p.label}</button>`).join("")}</div>
                 <button class="toggle on" id="badgeBtn">&lt;/&gt; Кнопки «код»: увімкнено</button>
                 <button class="toggle" id="inspectBtn"></button>
+                <button class="toggle on" id="sideBtn">Питання збоку: увімкнено</button>
                 <div class="hint" id="siteHint"></div>
             </div>
             <div class="moment-bar" id="momentBar"></div>
-            <iframe id="siteFrame" title="Прев'ю сайту"></iframe>`;
+            <div class="site-main"><iframe id="siteFrame" title="Прев'ю сайту"></iframe><aside id="sideQ" class="sideq"></aside></div>`;
+        renderSideQ([]);
 
         $("#momentBar").addEventListener("click", (e) => {
             if (e.target.closest("[data-algos]")) { algosPanel(); return; }
@@ -712,6 +781,12 @@
             loadSite();
         });
         $("#inspectBtn").addEventListener("click", () => setInspect(!site.inspect));
+        $("#sideBtn").addEventListener("click", () => {
+            const on = !$("#sideBtn").classList.contains("on");
+            $("#sideBtn").classList.toggle("on", on);
+            $("#sideBtn").textContent = on ? "Питання збоку: увімкнено" : "Питання збоку: вимкнено";
+            $("#sideQ").style.display = on ? "" : "none";
+        });
         $("#badgeBtn").addEventListener("click", () => {
             site.badges = !site.badges;
             const b = $("#badgeBtn");
@@ -733,6 +808,8 @@
                 inspectPanel(d.info, true);
             } else if (d.type === "moments") {
                 momentsPanel(d.g);
+            } else if (d.type === "viewing") {
+                renderSideQ(d.gs);
             }
         });
 
