@@ -591,7 +591,26 @@
         return html.replace("<head>", () => "<head>" + shim);
     }
 
+    /* позиція прокрутки сайту: браузер скидає її, коли вкладку ховають, тому запам'ятовуємо самі */
+    function saveScroll() {
+        const f = $("#siteFrame");
+        const w = f && f.contentWindow;
+        if (w && w.document && w.document.readyState !== "loading") site.scrollY = w.pageYOffset || 0;
+    }
+
+    function restoreScroll() {
+        const y = site.scrollY || 0;
+        if (!y) return;
+        const apply = () => {
+            const f = $("#siteFrame");
+            const w = f && f.contentWindow;
+            if (w) w.scrollTo({ top: y, behavior: "instant" });
+        };
+        requestAnimationFrame(() => { apply(); setTimeout(apply, 120); setTimeout(apply, 400); });
+    }
+
     function loadSite() {
+        site.scrollY = 0;
         renderSideQ([]);
         $("#siteFrame").srcdoc = buildPage();
         renderMomentBar();
@@ -827,7 +846,7 @@
         if (!site.loaded) { site.loaded = true; loadSite(); }
     }
 
-    window.GuidePages = { renderQA, renderRef, init, ensureLoaded };
+    window.GuidePages = { renderQA, renderRef, init, ensureLoaded, saveScroll, restoreScroll };
 
     document.addEventListener("click", (e) => {
         const mm = e.target.closest("[data-moment]");

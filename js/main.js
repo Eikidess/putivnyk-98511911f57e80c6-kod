@@ -9,10 +9,12 @@
 
     function showTab(name) {
         if (!VIEWS[name]) name = "qa";
+        const leavingSite = $("#viewSite").classList.contains("active") && name !== "site";
+        if (leavingSite) window.GuidePages.saveScroll();
         Object.keys(VIEWS).forEach((k) => $(VIEWS[k]).classList.toggle("active", k === name));
         document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tabName === name));
         window.GuideUI.closeExplain();
-        if (name === "site") window.GuidePages.ensureLoaded();
+        if (name === "site") { window.GuidePages.ensureLoaded(); window.GuidePages.restoreScroll(); }
         try { history.replaceState(null, "", "#" + name); } catch (e) { /* file:// у деяких браузерах */ }
     }
 
