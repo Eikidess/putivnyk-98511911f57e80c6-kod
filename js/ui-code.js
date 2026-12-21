@@ -580,12 +580,17 @@
         return `Це у файлі ${m.file}${where}. ${m.a}`;
     }
 
+    function tellList(m) {
+        if (m.tell && m.tell.length) return m.tell;
+        if (m.more) return m.more.split(/(?<=[.!?])\s+/).filter(Boolean);
+        return [];
+    }
+
     function momentHtml(m, model, lineIdx) {
-        const avoid = (G.avoid ? (G.avoid.groups[m.g] || []).concat(G.avoid.all) : []).filter(Boolean);
+        const tell = tellList(m);
         return `<div class="moment"><span class="lbl">Запитання комісії</span><br><b>${esc(m.q)}</b>
             <div class="say"><span class="lbl">Що відповісти</span><p>${esc(sayFor(m))}</p></div>
-            ${m.more ? `<div class="more"><span class="lbl">Якщо перепитають</span><p>${esc(m.more)}</p></div>` : ""}
-            ${avoid.length ? `<div class="avoid"><span class="lbl">Чого краще не казати</span><ul>${avoid.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+            ${tell.length ? `<div class="tell"><span class="lbl">Що ще розповісти</span><ul>${tell.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
             <p><b>Рядок ${lineIdx + 1}</b> у файлі ${esc(model.file)}: <code class="refcode">${esc(shortCode(model.textLines[lineIdx].trim()))}</code></p></div>`;
     }
 

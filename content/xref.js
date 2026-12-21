@@ -64,7 +64,7 @@
         ["Кнопка в HTML", "index.html", '<button class="finder-btn"', "submit із лупою"],
         ["Вигляд кнопки", "css/search.css", ".finder-btn {", "круг 62×62 із градієнтом"],
         ["Піднімання при наведенні", "css/search.css", ".finder-btn:hover {", "translateY(-2px)"],
-        ["Обробка відправлення", "js/search.js", 'form.addEventListener("submit"', "перевірка прізвища в базі"],
+        ["Обробка відправлення", "js/search.js", 'form.addEventListener("submit"', "перевірка прізвища в наборі даних"],
         ["Перехід на карту", "js/search.js", "function openMap", "map.html?q=…"]
     ]);
     U("#suggestions, .suggestions-list", [

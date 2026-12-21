@@ -889,10 +889,7 @@ body.voice-open .voice-btn { background: rgba(255, 255, 255, 0.3); }
 .moment .say { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--ok) 12%, transparent); border-left: 3px solid var(--ok); }
 .moment .say .lbl { color: var(--ok); }
 .moment .say p { margin: 4px 0 0; font-size: 15px; line-height: 1.55; }
-.moment .more { margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: var(--bg3); border-left: 3px solid var(--accent2); }
-.moment .more p { margin: 4px 0 0; }
-.moment .avoid { margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--warn) 12%, transparent); border-left: 3px solid var(--warn); }
-.moment .avoid .lbl { color: var(--warn); }
-.moment .avoid ul { margin: 4px 0 0; padding-left: 18px; }
-.moment .avoid li { margin-bottom: 3px; }
+.moment .tell { margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: var(--bg3); border-left: 3px solid var(--accent2); }
+.moment .tell ul { margin: 4px 0 0; padding-left: 18px; }
+.moment .tell li { margin-bottom: 3px; }
 .kwlist a.xref { white-space: normal; }
