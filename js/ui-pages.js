@@ -88,7 +88,7 @@
         { file: "compare.html", label: "Порівняння" }
     ];
 
-    const site = { page: "index.html", search: "", inspect: false, badges: true, loaded: false };
+    const site = { page: "index.html", search: "", inspect: false, badges: false, loaded: false };
 
     function escAttr(s) {
         return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
@@ -605,7 +605,7 @@
         btn.textContent = on ? "🔍 Інспектор увімкнено" : "🔍 Увімкнути інспектор";
         $("#siteHint").textContent = on
             ? "Клацніть по будь-якому місцю сайту: покажу, який HTML, CSS і JavaScript за це відповідають."
-            : "Сайт працює як звичайно. Біля кожного елемента — синя кнопка «</> код»: натисніть її, і путівник перенесе вас до коду цього елемента.";
+            : "Гортайте сайт: справа одразу з'являються запитання комісії до того блока, що зараз на екрані. Позначки «</> код» на самому сайті за потреби вмикаються кнопкою зверху.";
         const w = $("#siteFrame").contentWindow;
         if (w) w.postMessage({ type: "mode", on }, "*");
     }
@@ -758,12 +758,13 @@
         $("#viewSite").innerHTML = `
             <div class="site-bar">
                 <div class="chips" id="sitePages" style="margin:0">${PAGES.map((p) => `<button class="chip" data-page="${p.file}">${p.label}</button>`).join("")}</div>
-                <button class="toggle on" id="badgeBtn">&lt;/&gt; Кнопки «код»: увімкнено</button>
+                <button class="toggle" id="badgeBtn">&lt;/&gt; Позначки на сайті: вимкнено</button>
                 <button class="toggle" id="inspectBtn"></button>
-                <button class="toggle on" id="sideBtn">Питання збоку: увімкнено</button>
+                <button class="toggle on" id="sideBtn">Панель «де в коді» справа: показана</button>
+                <button class="toggle" id="groupsBtn">Усі групи запитань ▾</button>
                 <div class="hint" id="siteHint"></div>
             </div>
-            <div class="moment-bar" id="momentBar"></div>
+            <div class="moment-bar" id="momentBar" hidden></div>
             <div class="site-main"><iframe id="siteFrame" title="Прев'ю сайту"></iframe><aside id="sideQ" class="sideq"></aside></div>`;
         renderSideQ([]);
 
@@ -784,14 +785,20 @@
         $("#sideBtn").addEventListener("click", () => {
             const on = !$("#sideBtn").classList.contains("on");
             $("#sideBtn").classList.toggle("on", on);
-            $("#sideBtn").textContent = on ? "Питання збоку: увімкнено" : "Питання збоку: вимкнено";
+            $("#sideBtn").textContent = on ? "Панель «де в коді» справа: показана" : "Панель «де в коді» справа: схована";
             $("#sideQ").style.display = on ? "" : "none";
+        });
+        $("#groupsBtn").addEventListener("click", () => {
+            const bar = $("#momentBar");
+            bar.hidden = !bar.hidden;
+            $("#groupsBtn").classList.toggle("on", !bar.hidden);
+            $("#groupsBtn").textContent = bar.hidden ? "Усі групи запитань ▾" : "Усі групи запитань ▴";
         });
         $("#badgeBtn").addEventListener("click", () => {
             site.badges = !site.badges;
             const b = $("#badgeBtn");
             b.classList.toggle("on", site.badges);
-            b.textContent = site.badges ? "</> Кнопки «код»: увімкнено" : "</> Кнопки «код»: вимкнено";
+            b.textContent = site.badges ? "</> Позначки на сайті: увімкнено" : "</> Позначки на сайті: вимкнено";
             const w = $("#siteFrame").contentWindow;
             if (w) w.postMessage({ type: "badges", on: site.badges }, "*");
         });

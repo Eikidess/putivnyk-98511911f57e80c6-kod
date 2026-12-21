@@ -914,7 +914,7 @@ body.voice-open .voice-btn { background: rgba(255, 255, 255, 0.3); }
 /* ---------- бокова панель з питаннями до того, що на екрані ---------- */
 .site-main { flex: 1; display: flex; min-height: 0; }
 .site-main #siteFrame { flex: 1; min-width: 0; }
-.sideq { width: 380px; flex-shrink: 0; overflow: auto; padding: 12px 14px 24px; background: var(--bg2); border-left: 1px solid var(--line); }
+.sideq { width: clamp(220px, 36vw, 400px); flex-shrink: 0; overflow: auto; padding: 12px 14px 24px; background: var(--bg2); border-left: 1px solid var(--line); }
 .sq-title { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .sq-group { margin: 4px 0 10px; font-size: 17px; color: var(--accent); }
 .sq-hint { color: var(--muted); font-size: 14px; }
@@ -928,5 +928,5 @@ details.sq[open] > summary { background: color-mix(in srgb, var(--accent2) 12%, 
 details.sq-more { margin: 10px 0; }
 details.sq-more > summary { cursor: pointer; font-weight: 700; font-size: 13px; color: var(--accent); padding: 4px 0; }
 .sq-algo { margin-top: 10px; }
-@media (max-width: 1000px) { .sideq { width: 300px; } }
-@media (max-width: 760px) { .sideq { display: none; } }
+.moment-bar[hidden] { display: none; }
+@media (max-width: 1100px) { #siteHint { display: none; } }
