@@ -359,7 +359,7 @@
                     var mr = me.getBoundingClientRect();
                     if (mr.width < 60 || mr.height < 30 || getComputedStyle(me).visibility === "hidden") continue;
                     cnt++;
-                    mspecs.push({ el: me, g: ms.g, always: ms.always, x: Math.round(Math.max(2, mr.right + sx - 100)), y: Math.round(mr.bottom + sy - 26) });
+                    mspecs.push({ el: me, g: ms.g, label: ms.label, always: ms.always, x: Math.round(Math.max(2, mr.right + sx - 100)), y: Math.round(mr.bottom + sy - 26) });
                 }
             });
             var sig = specs.map(function (b) { return b.x + "," + b.y + (b.small ? "s" : ""); }).join(";") + "|" + mspecs.map(function (b) { return b.g + b.x + "," + b.y; }).join(";");
@@ -373,7 +373,7 @@
                 mb.type = "button";
                 mb.className = "__cb";
                 mb.textContent = "❓ де в коді?";
-                mb.title = "Запитання, які може поставити комісія про цей елемент";
+                mb.title = "Запитання комісії про: " + (ms.label || "цей елемент");
                 mb.setAttribute("style", "position:absolute;left:" + ms.x + "px;top:" + ms.y + "px;width:94px;height:20px;padding:0;margin:0;border:0;border-radius:10px;background:#ea580c;color:#fff;font:700 10.5px/20px system-ui,sans-serif;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.35);text-align:center;white-space:nowrap;transition:opacity .15s;pointer-events:" + (ms.always ? "auto" : "none") + ";opacity:" + (ms.always ? ".92" : "0"));
                 mb.addEventListener("click", function (e) {
                     e.preventDefault();
@@ -446,7 +446,10 @@
     /* ---------- запитання комісії «де в коді …?» ---------- */
 
     const MOMENT_GROUPS = {
-        map: ["Карта України", "map.html"],
+        map: ["Карта України (розфарбування)", "map.html"],
+        mapname: ["Назва області над картою", "map.html"],
+        mapinfo: ["Панель відомостей справа", "map.html"],
+        mapsearch: ["Пошук прізвища на «Карті»", "map.html"],
         sufmap: ["Карта суфіксів", "history.html"],
         flip: ["Картки, що перевертаються", "history.html"],
         tabs: ["Вкладки", "history.html"],
@@ -460,7 +463,10 @@
         stack: ["Складена смуга", "compare.html"],
         donut: ["Кільцева діаграма", "compare.html"],
         match: ["Спільні прізвища", "compare.html"],
-        finder: ["Пошук прізвища", "index.html"],
+        ftitle: ["Тема, автор, клас, заклад", "index.html"],
+        fintro: ["Опис сайту", "index.html"],
+        finder: ["Поле пошуку й кнопка", "index.html"],
+        fcards: ["Картки переходу", "index.html"],
         theme: ["Перемикач теми", "*"],
         nav: ["Шапка й меню", "*"],
         phone: ["Підлаштування під телефон", "*"],
@@ -511,7 +517,7 @@
         html = html.replace(/<script src="([^"]+)"><\/script>/g, (m, src) => `<script data-src="${src}">${jsFor(src)}<\/script>`);
         html = html.replace(/<object id="(ukraineMap|suffixMap)"[^>]*><\/object>/g, (m, id) => `<iframe id="${id}" title="Карта України" frameborder="0" srcdoc="${escAttr(svgDoc())}"></iframe>`);
         const sels = G.uimap.map((u) => u.sel);
-        const msels = (G.momentSels || []).filter((s) => momentOnPage(s.g, site.page));
+        const msels = (G.momentSels || []).filter((s) => momentOnPage(s.g, site.page)).map((s) => ({ g: s.g, sel: s.sel, always: s.always, label: (MOMENT_GROUPS[s.g] || [""])[0] }));
         const shim = `<script>window.__page=${JSON.stringify(site.page)};window.__search=${JSON.stringify(site.search)};window.__inspect=${site.inspect};window.__badges=${site.badges};window.__uiSels=${JSON.stringify(sels)};window.__momentSels=${JSON.stringify(msels)};(${shimMain.toString()})();<\/script>`;
         return html.replace("<head>", () => "<head>" + shim);
     }

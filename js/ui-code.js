@@ -570,13 +570,32 @@
         });
     }
 
+    /* готова відповідь комісії: що сказати, що додати, чого не казати */
+    function sayFor(m) {
+        if (m.say) return m.say;
+        if (/^algo/.test(m.g)) return m.a;
+        const fn = /function\s+(\w+)/.exec(m.frag);
+        const rule = /\.css$/.test(m.file) && /^\s*([^{]+?)\s*\{/.exec(m.frag);
+        const where = fn ? `, у функції ${fn[1]}` : rule ? `, у правилі ${rule[1]}` : "";
+        return `Це у файлі ${m.file}${where}. ${m.a}`;
+    }
+
+    function momentHtml(m, model, lineIdx) {
+        const avoid = (G.avoid ? (G.avoid.groups[m.g] || []).concat(G.avoid.all) : []).filter(Boolean);
+        return `<div class="moment"><span class="lbl">Запитання комісії</span><br><b>${esc(m.q)}</b>
+            <div class="say"><span class="lbl">Що відповісти</span><p>${esc(sayFor(m))}</p></div>
+            ${m.more ? `<div class="more"><span class="lbl">Якщо перепитають</span><p>${esc(m.more)}</p></div>` : ""}
+            ${avoid.length ? `<div class="avoid"><span class="lbl">Чого краще не казати</span><ul>${avoid.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+            <p><b>Рядок ${lineIdx + 1}</b> у файлі ${esc(model.file)}: <code class="refcode">${esc(shortCode(model.textLines[lineIdx].trim()))}</code></p></div>`;
+    }
+
     function showBlockPopup(model, b, lineIdx, moment, answer) {
         const note = lineIdx !== null ? model.notes[lineIdx] : null;
         let body = "";
         if (answer) {
             body += typeof answer === "function" ? answer() : answer;
         } else if (moment) {
-            body += `<div class="moment"><span class="lbl">Запитання комісії</span><br><b>${esc(moment.q)}</b><p>${esc(moment.a)}</p><p><b>рядок ${lineIdx + 1}</b>: <code class="refcode">${esc(shortCode(model.textLines[lineIdx].trim()))}</code></p></div>`;
+            body += momentHtml(moment, model, lineIdx);
         }
         body += algoHtml(model, b);
         if (note) body += sec(`Рядок ${lineIdx + 1}`, `<p>${note.n}</p>${note.y ? `<div class="why"><span class="lbl">Чому так</span><br>${note.y}</div>` : ""}`);

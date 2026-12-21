@@ -7,6 +7,7 @@ $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not $Out) { $Out = Join-Path (Split-Path -Parent $here) "data\project.js" }
 $utf8 = [System.Text.UTF8Encoding]::new($false)
+[Console]::OutputEncoding = $utf8
 
 function Read-Text($path) { [System.IO.File]::ReadAllText($path, $utf8).Replace("`r`n", "`n") }
 
