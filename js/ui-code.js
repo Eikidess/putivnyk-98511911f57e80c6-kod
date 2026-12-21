@@ -760,7 +760,7 @@
                     <div class="pane-head">Структура</div>
                     <div class="pane-body outline" id="outlineBody"></div>
                 </div>
-                <div class="pane" id="paneTimeline">
+                <div class="pane collapsed" id="paneTimeline">
                     <div class="pane-head">Часова шкала</div>
                     <div class="pane-body timeline" id="timelineBody"></div>
                 </div>
