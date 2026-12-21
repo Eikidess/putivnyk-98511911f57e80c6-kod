@@ -893,3 +893,13 @@ body.voice-open .voice-btn { background: rgba(255, 255, 255, 0.3); }
 .moment .tell ul { margin: 4px 0 0; padding-left: 18px; }
 .moment .tell li { margin-bottom: 3px; }
 .kwlist a.xref { white-space: normal; }
+.moment .next { margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent2) 10%, transparent); border-left: 3px solid var(--accent2); }
+.moment .next .lbl { color: var(--accent2); }
+.moment .next ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.moment .next li { margin-bottom: 6px; line-height: 1.4; }
+.ftag { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 700; vertical-align: 1px; color: #fff; background: #64748b; }
+.ftag.css { background: #7c3aed; }
+.ftag.js { background: #2563eb; }
+.ftag.html { background: #ea580c; }
+.ftag.data { background: #0e7490; }
+.moment .next a.xref { white-space: normal; }

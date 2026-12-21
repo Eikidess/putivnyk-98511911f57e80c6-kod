@@ -586,10 +586,26 @@
         return [];
     }
 
+    const fileKind = (f) => (/\.css$/.test(f) ? ["CSS", "css"] : /\.html$/.test(f) ? ["HTML", "html"] : /\.svg$/.test(f) ? ["SVG", "svg"] : /^data\//.test(f) ? ["дані", "data"] : /\.md$/.test(f) ? ["README", "md"] : ["JS", "js"]);
+
+    /* наступні запитання про той самий елемент: спершу з інших файлів (CSS, HTML), далі з цього */
+    function nextQuestions(m) {
+        const all = (G.moments || []).map((x, i) => ({ x, i })).filter((r) => r.x.g === m.g && r.x !== m);
+        const other = all.filter((r) => r.x.file !== m.file);
+        const same = all.filter((r) => r.x.file === m.file);
+        const list = other.concat(same).slice(0, 8);
+        if (!list.length) return "";
+        return `<div class="next"><span class="lbl">Можливі наступні запитання (натисніть: відкрию код і відповідь)</span><ul>${list.map((r) => {
+            const k = fileKind(r.x.file);
+            return `<li><a class="xref" href="#" data-moment="${r.i}">${esc(r.x.q)} ↗</a> <span class="ftag ${k[1]}">${k[0]}</span></li>`;
+        }).join("")}</ul></div>`;
+    }
+
     function momentHtml(m, model, lineIdx) {
         const tell = tellList(m);
         return `<div class="moment"><span class="lbl">Запитання комісії</span><br><b>${esc(m.q)}</b>
             <div class="say"><span class="lbl">Що відповісти</span><p>${esc(sayFor(m))}</p></div>
+            ${nextQuestions(m)}
             ${tell.length ? `<div class="tell"><span class="lbl">Що ще розповісти</span><ul>${tell.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
             <p><b>Рядок ${lineIdx + 1}</b> у файлі ${esc(model.file)}: <code class="refcode">${esc(shortCode(model.textLines[lineIdx].trim()))}</code></p></div>`;
     }
